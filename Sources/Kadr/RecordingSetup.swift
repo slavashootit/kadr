@@ -117,6 +117,7 @@ private struct RecordingSetupView: View {
     @AppStorage(PrefKey.recordCountdown) private var countdown = 3
     @AppStorage(PrefKey.recordHideDesktop) private var hideDesktop = false
     @AppStorage(PrefKey.afterRecord) private var afterRecord = "folder"
+    @AppStorage(PrefKey.recordResolution) private var resolution = 0
     @Local private var cameraError: String? = nil
 
     private let mics = AudioMeter.microphones
@@ -194,10 +195,31 @@ private struct RecordingSetupView: View {
             .fixedSize()
             .help("Курсор, кліки, клавіші, відлік, fps")
 
-            Text("\(Int(area.pixelSize.width))×\(Int(area.pixelSize.height))")
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
+            Menu {
+                Picker("Роздільність", selection: $resolution) {
+                    ForEach([0, 1080, 2160], id: \.self) { r in
+                        Text("\(Self.resolutionName(r)) · \(sizeText(r))").tag(r)
+                    }
+                }
+                .pickerStyle(.inline)
+                if gif { Divider(); Text("GIF пишеться в рідній роздільності") }
+            } label: {
+                VStack(spacing: 0) {
+                    Text(Self.resolutionName(gif ? 0 : resolution))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(sizeText(gif ? 0 : resolution))
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Роздільність відео: рідна екрана, 1080p чи 4K")
 
             divider
 
@@ -234,6 +256,19 @@ private struct RecordingSetupView: View {
         .onChange(of: systemAudio) { onAudioChange(gif) }
         .onChange(of: camera) { Task { cameraError = await onCameraChange() } }
         .onChange(of: cameraID) { Task { cameraError = await onCameraChange() } }
+    }
+
+    private static func resolutionName(_ r: Int) -> String {
+        switch r {
+        case 1080: return "1080p"
+        case 2160: return "4K"
+        default: return "Рідна"
+        }
+    }
+
+    private func sizeText(_ r: Int) -> String {
+        let s = area.outputSize(shortSide: r)
+        return "\(Int(s.width))×\(Int(s.height))"
     }
 
     private var divider: some View {

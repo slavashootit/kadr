@@ -49,9 +49,12 @@ final class Recorder: ObservableObject {
         preparing = true
         defer { preparing = false }
         guard Capture.hasPermission() else { Capture.showPermissionAlert(); return }
-        // Start from the whole screen under the mouse; the frame is resized right there while setting up.
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }) ?? NSScreen.main else { return }
-        let area = RecordingArea(screen: screen)
+        // Pick the area like a screenshot: drag from any point, click a window, or Return for the whole screen.
+        // The frame stays editable afterwards while the setup panel is open.
+        guard let sel = await SelectionController.run(mode: .area, hint: gif ? "Запис GIF" : "Запис відео") else { return }
+        let (screen, picked) = sel.screenAndRect
+        guard picked.width >= 16, picked.height >= 16 else { return }
+        let area = RecordingArea(screen: screen, rect: picked)
         let editor = AreaEditor(area: area)
         editor.show()
         cancelled = false
@@ -123,8 +126,10 @@ final class Recorder: ObservableObject {
         let scale = screen.backingScaleFactor
         let cfg = SCStreamConfiguration()
         if !fullScreen { cfg.sourceRect = rect }
-        cfg.width = Int(rect.width * scale)
-        cfg.height = Int(rect.height * scale)
+        // GIFs are downscaled on export anyway, so they always capture at native size.
+        let out = RecordingArea.outputSize(points: rect.size, scale: scale, shortSide: gif ? 0 : Prefs.recordResolution)
+        cfg.width = Int(out.width)
+        cfg.height = Int(out.height)
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(gif ? min(Prefs.recordFPS, 30) : Prefs.recordFPS))
         cfg.showsCursor = Prefs.recordCursor
         cfg.queueDepth = 6

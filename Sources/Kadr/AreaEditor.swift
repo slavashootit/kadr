@@ -6,13 +6,28 @@ final class RecordingArea: ObservableObject {
     @Published var rect: CGRect
     let screen: NSScreen
 
-    init(screen: NSScreen) {
+    init(screen: NSScreen, rect: CGRect? = nil) {
         self.screen = screen
-        rect = CGRect(origin: .zero, size: screen.frame.size)
+        self.rect = rect ?? CGRect(origin: .zero, size: screen.frame.size)
     }
 
     var pixelSize: CGSize {
         CGSize(width: rect.width * screen.backingScaleFactor, height: rect.height * screen.backingScaleFactor)
+    }
+
+    /// Video size for a resolution preset (short side in px, 0 = native), with even sides.
+    func outputSize(shortSide: Int) -> CGSize {
+        Self.outputSize(points: rect.size, scale: screen.backingScaleFactor, shortSide: shortSide)
+    }
+
+    static func outputSize(points: CGSize, scale: CGFloat, shortSide: Int) -> CGSize {
+        var w = points.width * scale, h = points.height * scale
+        if shortSide > 0, min(w, h) > 0 {
+            let k = CGFloat(shortSide) / min(w, h)
+            w *= k; h *= k
+        }
+        func even(_ v: CGFloat) -> CGFloat { max(2, (v / 2).rounded() * 2) }
+        return CGSize(width: even(w), height: even(h))
     }
 }
 
@@ -208,7 +223,7 @@ private final class AreaEditorView: NSView {
         let px = area.pixelSize
         drawPill("\(Int(px.width)) × \(Int(px.height)) px", at: CGPoint(x: r.midX, y: r.midY))
         if grab == nil {
-            drawPill("Тягни кути чи краї — розмір · всередині — перемістити · поза рамкою — нова · двічі клік — весь екран",
+            drawPill("Тягни з будь-якої точки поза рамкою — нова зона · всередині — перемістити · кути й краї — розмір · двічі клік — весь екран",
                      at: CGPoint(x: bounds.midX, y: 48))
         }
     }

@@ -153,10 +153,17 @@ private struct RecordingTab: View {
     @AppStorage(PrefKey.gifMaxWidth) private var gifWidth = 960
     @AppStorage(PrefKey.recordCountdown) private var countdown = 3
     @AppStorage(PrefKey.afterRecord) private var afterRecord = "folder"
+    @AppStorage(PrefKey.recordResolution) private var resolution = 0
 
     var body: some View {
         Form {
             Section("Відео") {
+                Picker("Роздільність", selection: $resolution) {
+                    Text("Рідна екрана").tag(0)
+                    Text("1080p").tag(1080)
+                    Text("4K").tag(2160)
+                }
+                .pickerStyle(.segmented)
                 Picker("Частота кадрів", selection: $fps) {
                     Text("30 fps").tag(30)
                     Text("60 fps").tag(60)
