@@ -397,6 +397,11 @@ private struct QuickAccessView: View {
     }
 
     private var controls: some View {
+        GeometryReader { g in controlsBody(compact: g.size.height < 130) }
+    }
+
+    /// Wide, short captures leave little height: put the two pills side by side so the bottom row stays visible.
+    private func controlsBody(compact: Bool) -> some View {
         VStack(spacing: 0) {
             HStack {
                 corner("xmark", "Закрити") { act(.close) }
@@ -405,14 +410,15 @@ private struct QuickAccessView: View {
                 corner("square.and.arrow.up", "Поділитися") { act(.upload) }
             }
             Spacer()
-            VStack(spacing: 6) {
-                pill("Копіювати") { act(.copy) }
+            let pills = Group {
+                pill("Копіювати", compact: compact) { act(.copy) }
                 if item.stackCount > 1 {
-                    pill("Скопіювати всі \(item.stackCount)") { act(.copyAll) }
+                    pill(compact ? "Усі \(item.stackCount)" : "Скопіювати всі \(item.stackCount)", compact: compact) { act(.copyAll) }
                 } else {
-                    pill(item.kind == .image ? "Зберегти" : "Показати у Finder") { act(.save) }
+                    pill(item.kind == .image ? "Зберегти" : (compact ? "У Finder" : "Показати у Finder"), compact: compact) { act(.save) }
                 }
             }
+            if compact { HStack(spacing: 6) { pills } } else { VStack(spacing: 6) { pills } }
             Spacer()
             HStack {
                 if item.kind == .image {
@@ -428,10 +434,11 @@ private struct QuickAccessView: View {
         }
     }
 
-    private func pill(_ title: String, _ action: @escaping () -> Void) -> some View {
+    private func pill(_ title: String, compact: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 150, height: 28)
+                .lineLimit(1)
+                .frame(width: compact ? 104 : 150, height: 28)
                 .background(Capsule().fill(Color.white.opacity(0.22)))
                 .overlay(Capsule().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
         }

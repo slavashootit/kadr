@@ -172,9 +172,34 @@ final class EditorModel: ObservableObject {
     let scale: CGFloat
     let item: CaptureItem
 
-    @Published var tool: Tool = .arrow { didSet { if tool != .select { selectedID = nil } } }
-    @Published var color: CGColor = EditorModel.palette[0]
-    @Published var strokeWidth: CGFloat = 4    // points
+    @Published var tool: Tool = EditorModel.savedTool {
+        didSet {
+            if tool != .select { selectedID = nil }
+            // Remember the last drawing tool for the next capture (crop is a one-off, not a habit).
+            if tool != .crop { UserDefaults.standard.set(tool.rawValue, forKey: "editor.lastTool") }
+        }
+    }
+    @Published var color: CGColor = EditorModel.savedColor {
+        didSet { if let c = color.components, c.count >= 3 { UserDefaults.standard.set(c.map(Double.init), forKey: "editor.lastColor") } }
+    }
+    @Published var strokeWidth: CGFloat = EditorModel.savedWidth {   // points
+        didSet { UserDefaults.standard.set(Double(strokeWidth), forKey: "editor.strokeWidth") }
+    }
+    /// True while the width slider is being dragged: one undo step for the whole drag.
+    var styleEditing = false { didSet { if !styleEditing { styleUndoPushed = false } } }
+    private var styleUndoPushed = false
+
+    static var savedTool: Tool {
+        UserDefaults.standard.string(forKey: "editor.lastTool").flatMap(Tool.init(rawValue:)) ?? .arrow
+    }
+    static var savedColor: CGColor {
+        guard let c = UserDefaults.standard.array(forKey: "editor.lastColor") as? [Double], c.count >= 3 else { return palette[0] }
+        return CGColor(red: c[0], green: c[1], blue: c[2], alpha: c.count > 3 ? c[3] : 1)
+    }
+    static var savedWidth: CGFloat {
+        let w = UserDefaults.standard.double(forKey: "editor.strokeWidth")
+        return w > 0 ? CGFloat(min(max(w, 1), 24)) : 4
+    }
     @Published var annotations: [Annotation] = []
     @Published var crop: CGRect
     @Published var background = BackgroundStyle()
@@ -266,7 +291,7 @@ final class EditorModel: ObservableObject {
     /// Applies current color/width to the selected annotation.
     func styleChanged() {
         guard let id = selectedID, let i = annotations.firstIndex(where: { $0.id == id }) else { return }
-        pushUndo()
+        if !(styleEditing && styleUndoPushed) { pushUndo(); styleUndoPushed = styleEditing }
         annotations[i].color = color
         annotations[i].width = pixelWidth
     }

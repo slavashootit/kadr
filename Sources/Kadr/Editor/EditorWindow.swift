@@ -173,8 +173,6 @@ private struct EditorRootView: View {
     let command: (EditorCommand) -> Void
     @Local private var showBackground = false
 
-    private let widths: [(String, CGFloat)] = [("S", 2), ("M", 4), ("L", 7), ("XL", 11)]
-
     var body: some View {
         VStack(spacing: 0) {
             toolbar
@@ -195,44 +193,44 @@ private struct EditorRootView: View {
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach(Tool.allCases) { t in
-                    Button { model.tool = t } label: {
-                        Image(systemName: t.symbol)
-                            .font(.system(size: 13, weight: .medium))
-                            .frame(width: 28, height: 26)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(model.tool == t ? Color.accentColor : Color.clear))
-                            .foregroundStyle(model.tool == t ? Color.white : Color.primary)
+            // Tools, colours and width scroll sideways in a narrow window instead of pushing anything off-screen.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    HStack(spacing: 2) {
+                        ForEach(Tool.allCases) { t in
+                            Button { model.tool = t } label: {
+                                Image(systemName: t.symbol)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .frame(width: 28, height: 26)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(model.tool == t ? Color.accentColor : Color.clear))
+                                    .foregroundStyle(model.tool == t ? Color.white : Color.primary)
+                            }
+                            .buttonStyle(.plain)
+                            .help(t.title)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .help(t.title)
-                }
-            }
 
-            Divider().frame(height: 22)
+                    Divider().frame(height: 22)
 
-            HStack(spacing: 4) {
-                ForEach(Array(EditorModel.palette.enumerated()), id: \.offset) { i, c in
-                    Button { model.color = c } label: {
-                        Circle().fill(Color(cgColor: c))
-                            .frame(width: 16, height: 16)
-                            .overlay(Circle().stroke(Color.white.opacity(model.color == c ? 1 : 0.25), lineWidth: model.color == c ? 2 : 1))
+                    HStack(spacing: 4) {
+                        ForEach(Array(EditorModel.palette.enumerated()), id: \.offset) { i, c in
+                            Button { model.color = c } label: {
+                                Circle().fill(Color(cgColor: c))
+                                    .frame(width: 16, height: 16)
+                                    .overlay(Circle().stroke(Color.white.opacity(model.color == c ? 1 : 0.25), lineWidth: model.color == c ? 2 : 1))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Колір \(i + 1)")
+                        }
+                        ColorPicker("", selection: $model.color, supportsOpacity: true).labelsHidden().frame(width: 28)
                     }
-                    .buttonStyle(.plain)
-                    .help("Колір \(i + 1)")
+
+                    Divider().frame(height: 22)
+
+                    widthControl
                 }
-                ColorPicker("", selection: $model.color, supportsOpacity: true).labelsHidden().frame(width: 28)
+                .padding(.vertical, 1)
             }
-
-            Picker("", selection: $model.strokeWidth) {
-                ForEach(widths.indices, id: \.self) { i in Text(widths[i].0).tag(widths[i].1) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 140)
-            .help("Товщина / розмір тексту")
-
-            Spacer(minLength: 6)
 
             Button { showBackground.toggle() } label: {
                 Image(systemName: "photo.artframe")
@@ -259,24 +257,51 @@ private struct EditorRootView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .frame(width: 30)
-
-            Button("Копіювати") { command(.copy) }.help("⌘C — скопіювати й закрити")
-            Button("Зберегти") { command(.save) }.keyboardShortcut("s", modifiers: .command)
-            Button("Готово") { command(.done) }
-                .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
         }
     }
 
-    private var statusBar: some View {
-        HStack {
-            Text(model.tool.title).foregroundStyle(.secondary)
-            Spacer()
-            let s = model.documentSize
-            Text("\(Int(s.width)) × \(Int(s.height)) px").monospacedDigit().foregroundStyle(.secondary)
-            Text("·  1–8 кольори · Shift — рівно · ⌫ — видалити · ⌘⏎ — готово").foregroundStyle(.tertiary)
+    /// Stroke width / text size: a slider with a live dot preview instead of S·M·L·XL.
+    private var widthControl: some View {
+        HStack(spacing: 8) {
+            Circle().fill(Color(cgColor: model.color))
+                .frame(width: max(3, min(model.strokeWidth * 1.3, 22)), height: max(3, min(model.strokeWidth * 1.3, 22)))
+                .frame(width: 24, height: 24)
+            Slider(value: $model.strokeWidth, in: 1...24, step: 0.5) { editing in model.styleEditing = editing }
+                .controlSize(.small)
+                .frame(width: 120)
+            Text("\(Int(model.strokeWidth.rounded()))")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 18, alignment: .trailing)
         }
-        .font(.system(size: 11))
+        .help("Товщина / розмір тексту")
+    }
+
+    /// Bottom bar: the finishing actions live here, large and always visible whatever the window width.
+    private var statusBar: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.tool.title).foregroundStyle(.secondary)
+                let s = model.documentSize
+                Text("\(Int(s.width)) × \(Int(s.height)) px · 1–8 кольори · Shift — рівно · ⌫ — видалити")
+                    .monospacedDigit().foregroundStyle(.tertiary)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .font(.system(size: 11))
+            .layoutPriority(-1)
+            Spacer(minLength: 8)
+            Button { command(.copy) } label: { Label("Копіювати", systemImage: "doc.on.doc").padding(.horizontal, 4) }
+                .help("⌘C — скопіювати й закрити")
+            Button { command(.save) } label: { Label("Зберегти", systemImage: "square.and.arrow.down").padding(.horizontal, 4) }
+                .keyboardShortcut("s", modifiers: .command)
+                .help("⌘S — зберегти")
+            Button { command(.done) } label: { Label("Готово", systemImage: "checkmark").padding(.horizontal, 6) }
+                .keyboardShortcut(.return, modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .help("⌘⏎ — зберегти, скопіювати й закрити")
+        }
+        .controlSize(.large)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
