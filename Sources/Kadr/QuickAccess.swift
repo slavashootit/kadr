@@ -79,7 +79,7 @@ final class QuickAccess {
     private var hovered: Set<UUID> = []
     private var expanded = false
     private var collapseWork: DispatchWorkItem?
-    private let width: CGFloat = 264
+    private let width: CGFloat = 280
     private let margin: CGFloat = 16
     /// More thumbnails than this fold into a deck instead of growing up the screen.
     private let deckThreshold = 2
@@ -502,7 +502,7 @@ private struct QuickAccessView: View {
     /// Quiet actions, then what dragging does (or "copy all" when captures are stacked).
     private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 quiet("Поділитися", "square.and.arrow.up", .upload)
                 if item.kind == .image { quiet("Відкрити", "eye", .open) }
                 Spacer(minLength: 0)
@@ -527,9 +527,9 @@ private struct QuickAccessView: View {
         Button { act(action) } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-                Text(title).font(.system(size: 12, weight: .medium))
+                Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 6)
             .frame(minHeight: 26)
             .foregroundStyle(Color(red: 0xae / 255, green: 0xb4 / 255, blue: 0xbb / 255))
             .contentShape(Rectangle())

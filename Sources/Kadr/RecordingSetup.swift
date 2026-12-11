@@ -124,7 +124,7 @@ private struct RecordingSetupView: View {
     private let cams = CameraBubble.cameras
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button { onStart(gif) } label: {
                 HStack(spacing: 8) {
                     Circle().fill(Color(red: 0x2a / 255, green: 0x07 / 255, blue: 0x05 / 255)).frame(width: 9, height: 9)
@@ -259,36 +259,39 @@ private struct RecordingSetupView: View {
     }
 
     /// A menu that says what it is, what it is set to, and that it opens (chevron).
+    /// The look is drawn by us; an invisible menu button lies on top and catches the click
+    /// (a plain `Menu` label would be flattened to icon + title).
     private func chip<M: View>(_ title: String, _ value: String?, symbol: String, level: Float?, warn: String?, disabled: Bool,
                                @ViewBuilder menu: () -> M) -> some View {
-        Menu {
-            menu()
-            if let warn { Divider(); Text(warn) }
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: warn != nil ? "exclamationmark.triangle.fill" : symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(warn != nil ? Color.orange : Surface.icon)
-                    .frame(width: 15)
-                Text(title).foregroundStyle(Surface.muted)
-                if let value { Text(value).foregroundStyle(Surface.text) }
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Surface.muted)
-            }
-            .font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 10)
-            .frame(minHeight: 36)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Surface.button))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Surface.border, lineWidth: 1))
-            .overlay(alignment: .bottom) {
-                if let level {
-                    LevelBar(level: level).frame(height: 3).padding(.horizontal, 10).padding(.bottom, 3)
-                }
-            }
-            .contentShape(Rectangle())
+        HStack(spacing: 6) {
+            Image(systemName: warn != nil ? "exclamationmark.triangle.fill" : symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(warn != nil ? Color.orange : Surface.icon)
+                .frame(width: 15)
+            Text(title).foregroundStyle(Surface.muted)
+            if let value { Text(value).foregroundStyle(Surface.text) }
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Surface.muted)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .font(.system(size: 12.5, weight: .medium))
+        .padding(.horizontal, 9)
+        .frame(minHeight: 36)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Surface.button))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Surface.border, lineWidth: 1))
+        .overlay(alignment: .bottom) {
+            if let level {
+                LevelBar(level: level).frame(height: 3).padding(.horizontal, 10).padding(.bottom, 3)
+            }
+        }
+        .overlay {
+            Menu {
+                menu()
+                if let warn { Divider(); Text(warn) }
+            } label: {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+        }
         .opacity(disabled ? 0.45 : 1)
         .disabled(disabled)
     }
