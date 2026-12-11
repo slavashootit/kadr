@@ -18,6 +18,9 @@ final class SelectionController {
     private(set) var candidates: [WindowCandidate] = []
     private var overlays: [SelectionOverlayWindow] = []
     private var continuation: CheckedContinuation<SelectionResult?, Never>?
+    let aspect = AspectState()
+    private let bar = AspectBar()
+    private var barScreen: NSScreen?
 
     private init(mode: Mode, allowWindowMode: Bool, hint: String?) {
         self.mode = mode
@@ -48,6 +51,9 @@ final class SelectionController {
                 w.orderFrontRegardless()
             }
             NSApp.activate(ignoringOtherApps: true)
+            barScreen = NSScreen.withMouse
+            aspect.onChange = { [weak self] in self?.overlays.forEach { $0.selectionView.aspectChanged() } }
+            if mode == .area, let s = barScreen { bar.show(on: s, state: aspect) }
             let target = overlays.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? overlays.first
             if let target {
                 target.makeKey()
@@ -59,6 +65,7 @@ final class SelectionController {
     func toggleMode() {
         guard allowWindowMode else { return }
         mode = mode == .area ? .window : .area
+        if mode == .area, let s = barScreen { bar.show(on: s, state: aspect) } else { bar.hide() }
         overlays.forEach { $0.selectionView.modeChanged() }
     }
 
@@ -73,6 +80,8 @@ final class SelectionController {
     func finish(_ result: SelectionResult?) {
         guard let cont = continuation else { return }
         continuation = nil
+        bar.hide()
+        aspect.onChange = nil
         overlays.forEach { $0.orderOut(nil) }
         overlays.removeAll()
         NSCursor.arrow.set()
@@ -120,6 +129,10 @@ final class SelectionView: NSView {
     private var cursor: CGPoint?
     private var dragStart: CGPoint?
     private var selection: CGRect?
+    /// Arrow keys during a drag: `nudge` moves the whole frame, `grow` moves only the moving corner.
+    private var nudge = CGPoint.zero
+    private var grow = CGPoint.zero
+    private var rawEnd = CGPoint.zero
     private var hovered: WindowCandidate?
     private lazy var nsImage = NSImage(cgImage: shot.image, size: bounds.size)
 
@@ -187,22 +200,67 @@ final class SelectionView: NSView {
         let p = local(event)
         dragStart = p
         cursor = p
+        nudge = .zero
+        grow = .zero
+        rawEnd = p
         if mode == .area { selection = CGRect(origin: p, size: .zero) }
         needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard mode == .area, let s = dragStart else { return }
-        var p = local(event)
-        p.x = min(max(p.x, 0), bounds.width)
-        p.y = min(max(p.y, 0), bounds.height)
-        if event.modifierFlags.contains(.shift) {   // square
-            let side = max(abs(p.x - s.x), abs(p.y - s.y))
-            p = CGPoint(x: s.x + (p.x >= s.x ? side : -side), y: s.y + (p.y >= s.y ? side : -side))
+        guard mode == .area, dragStart != nil else { return }
+        rawEnd = local(event)
+        recomputeSelection(shift: event.modifierFlags.contains(.shift))
+    }
+
+    private func clamp(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: min(max(p.x, 0), bounds.width), y: min(max(p.y, 0), bounds.height))
+    }
+
+    /// Frame from the drag start to the pointer, plus arrow-key nudges, forced to the chosen proportions.
+    private func recomputeSelection(shift: Bool = false) {
+        guard let start = dragStart else { return }
+        let s = clamp(CGPoint(x: start.x + nudge.x, y: start.y + nudge.y))
+        var p = clamp(CGPoint(x: rawEnd.x + nudge.x + grow.x, y: rawEnd.y + nudge.y + grow.y))
+        let dx = p.x - s.x, dy = p.y - s.y
+        let sx: CGFloat = dx >= 0 ? 1 : -1, sy: CGFloat = dy >= 0 ? 1 : -1
+        if let r = controller?.aspect.aspect.ratio {
+            var w = max(abs(dx), abs(dy) * r)
+            var h = w / r
+            let maxW = sx > 0 ? bounds.width - s.x : s.x
+            let maxH = sy > 0 ? bounds.height - s.y : s.y
+            let k = min(1, maxW / max(w, 0.001), maxH / max(h, 0.001))
+            w *= k; h *= k
+            p = CGPoint(x: s.x + sx * w, y: s.y + sy * h)
+        } else if shift {   // square
+            let side = min(max(abs(dx), abs(dy)), sx > 0 ? bounds.width - s.x : s.x, sy > 0 ? bounds.height - s.y : s.y)
+            p = CGPoint(x: s.x + sx * side, y: s.y + sy * side)
         }
         cursor = p
         selection = CGRect(p1: s, p2: p)
         needsDisplay = true
+    }
+
+    /// The proportion was changed from the bar or with R while dragging.
+    func aspectChanged() {
+        if dragStart != nil { recomputeSelection() }
+        needsDisplay = true
+    }
+
+    private func nudgeKey(_ event: NSEvent) -> Bool {
+        guard mode == .area, dragStart != nil else { return false }
+        let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
+        var d = CGPoint.zero
+        switch Int(event.keyCode) {
+        case 123: d.x = -step
+        case 124: d.x = step
+        case 125: d.y = step     // view is flipped: down = +y
+        case 126: d.y = -step
+        default: return false
+        }
+        if event.modifierFlags.contains(.option) { grow.x += d.x; grow.y += d.y } else { nudge.x += d.x; nudge.y += d.y }
+        recomputeSelection()
+        return true
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -225,7 +283,9 @@ final class SelectionView: NSView {
     override func rightMouseDown(with event: NSEvent) { controller?.finish(nil) }
 
     override func keyDown(with event: NSEvent) {
+        if nudgeKey(event) { return }
         switch Int(event.keyCode) {
+        case 15 where mode == .area: controller?.aspect.cycle() // R: next proportion
         case 53: controller?.finish(nil)                        // Esc
         case 49: controller?.toggleMode()                       // Space
         case 36, 76:                                            // Return: whole screen
