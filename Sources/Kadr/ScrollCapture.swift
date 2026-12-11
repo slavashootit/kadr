@@ -192,7 +192,7 @@ private struct ScrollControls: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Готово") { capture.finish() }
-                .buttonStyle(.borderedProminent).controlSize(.small)
+                .buttonStyle(.brandProminent).controlSize(.small)
             Button { capture.cancel() } label: { Image(systemName: "xmark").foregroundStyle(.white.opacity(0.8)) }
                 .buttonStyle(.plain)
         }

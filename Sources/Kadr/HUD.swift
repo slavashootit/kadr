@@ -93,7 +93,7 @@ private struct HUDView: View {
             }
             if let action {
                 Button(action.title) { action.run() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.brandProminent)
                     .controlSize(.small)
                     .padding(.leading, 6)
             }

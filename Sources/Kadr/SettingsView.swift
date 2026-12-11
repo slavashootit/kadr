@@ -11,7 +11,7 @@ enum SettingsWindow {
                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = "Kadr — налаштування"
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: SettingsView())
+            w.contentView = NSHostingView(rootView: SettingsView().tint(Brand.key))
             w.center()
             window = w
         }
@@ -252,7 +252,7 @@ private struct HotKeyRow: View {
                     .frame(minWidth: 120)
             }
             .buttonStyle(.bordered)
-            .tint(recording ? .accentColor : nil)
+            .tint(recording ? Brand.key : nil)
             Button {
                 HotKeyStore.set(nil, for: action)
                 combo = nil
@@ -308,7 +308,7 @@ enum HistoryWindow {
             w.center()
             return w
         }()
-        w.contentView = NSHostingView(rootView: HistoryView())
+        w.contentView = NSHostingView(rootView: HistoryView().tint(Brand.key))
         window = w
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -507,7 +507,7 @@ private struct HistoryCell: View {
             .frame(height: 110)
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 2.5)
+                    .stroke(selected ? Brand.key : Color.clear, lineWidth: 2.5)
             )
             .scaleEffect(hover ? 1.02 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.75), value: hover)

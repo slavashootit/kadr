@@ -48,7 +48,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         win.appearance = NSAppearance(named: .darkAqua)
         super.init(window: win)
         win.delegate = self
-        win.contentView = NSHostingView(rootView: EditorRootView(model: model, canvas: canvas) { [weak self] cmd in self?.handle(cmd) })
+        win.contentView = NSHostingView(rootView: EditorRootView(model: model, canvas: canvas) { [weak self] cmd in self?.handle(cmd) }.tint(Brand.key))
         canvas.onCommand = { [weak self] cmd in self?.handle(cmd) }
     }
 
@@ -204,8 +204,9 @@ private struct EditorRootView: View {
                                 Image(systemName: t.symbol)
                                     .font(.system(size: 13, weight: .medium))
                                     .frame(width: 28, height: 26)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(model.tool == t ? Color.accentColor : Color.clear))
-                                    .foregroundStyle(model.tool == t ? Color.white : Color.primary)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(model.tool == t ? Brand.key.opacity(0.18) : Color.clear))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(model.tool == t ? Brand.key : Color.clear, lineWidth: 1))
+                                    .foregroundStyle(model.tool == t ? Brand.key : Color.primary)
                             }
                             .buttonStyle(.plain)
                             .help(t.title)
@@ -236,7 +237,7 @@ private struct EditorRootView: View {
 
             Button { showBackground.toggle() } label: {
                 Image(systemName: "photo.artframe")
-                    .foregroundStyle(model.background.enabled ? Color.accentColor : Color.primary)
+                    .foregroundStyle(model.background.enabled ? Brand.key : Color.primary)
             }
             .help("Фон, відступи, тінь")
             .popover(isPresented: $showBackground, arrowEdge: .bottom) { BackgroundPanel(model: model) }
@@ -299,7 +300,7 @@ private struct EditorRootView: View {
                 .help("⌘S — зберегти")
             Button { command(.done) } label: { Label("Готово", systemImage: "checkmark").padding(.horizontal, 6) }
                 .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.brandProminent)
                 .help("⌘⏎ — зберегти, скопіювати й закрити")
         }
         .controlSize(.large)

@@ -18,7 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupMainMenu()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Kadr")
+        statusItem.button?.image = StatusGlyph.image()
+        statusItem.button?.image?.accessibilityDescription = "Kadr"
         statusItem.button?.imagePosition = .imageLeading
         menu.delegate = self
         statusItem.menu = menu
@@ -72,14 +73,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         if Recorder.shared.isRecording {
             let paused = Recorder.shared.isPaused
-            button.image = NSImage(systemSymbolName: paused ? "pause.circle.fill" : "stop.circle.fill", accessibilityDescription: "Стоп")?
-                .withSymbolConfiguration(.init(paletteColors: [paused ? .systemOrange : .systemRed]))
+            // Stays blue; the dot beside it (red, orange when paused) and the timer are the recording signal.
+            button.image = StatusGlyph.image(dot: paused ? .systemOrange : Brand.recordNS)
+            button.image?.accessibilityDescription = "Стоп"
             button.title = " " + Recorder.shared.elapsedString
             statusItem.menu = nil
             button.target = self
             button.action = #selector(stopRecording)
         } else {
-            button.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Kadr")
+            button.image = StatusGlyph.image()
+            button.image?.accessibilityDescription = "Kadr"
             button.title = ""
             button.action = nil
             statusItem.menu = menu

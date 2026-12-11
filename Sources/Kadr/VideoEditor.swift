@@ -203,7 +203,7 @@ final class VideoEditorWindowController: NSWindowController, NSWindowDelegate {
         win.appearance = NSAppearance(named: .darkAqua)
         super.init(window: win)
         win.delegate = self
-        win.contentView = NSHostingView(rootView: VideoEditorView(model: model) { [weak self] action in self?.handle(action) })
+        win.contentView = NSHostingView(rootView: VideoEditorView(model: model) { [weak self] action in self?.handle(action) }.tint(Brand.key))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -339,7 +339,7 @@ private struct VideoEditorView: View {
                         .keyboardShortcut("c", modifiers: [.command, .shift])
                     Button { action(.save) } label: { Label("Зберегти", systemImage: "square.and.arrow.down") }
                         .keyboardShortcut("s", modifiers: .command)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.brandProminent)
                 }
                 .disabled(model.exporting)
             }
@@ -413,7 +413,7 @@ private struct TrimTimeline: View {
 
                 // Selection frame
                 RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color.yellow, lineWidth: 3)
+                    .stroke(Brand.key, lineWidth: 3)
                     .frame(width: max(handle * 2, xe - xs), height: height)
                     .offset(x: xs)
                     .allowsHitTesting(false)
@@ -443,10 +443,10 @@ private struct TrimTimeline: View {
 
     private func handleView(left: Bool) -> some View {
         RoundedRectangle(cornerRadius: 4)
-            .fill(Color.yellow)
+            .fill(Brand.key)
             .frame(width: handle, height: height)
             .overlay(Image(systemName: left ? "chevron.compact.left" : "chevron.compact.right")
-                .font(.system(size: 12, weight: .bold)).foregroundStyle(.black))
+                .font(.system(size: 12, weight: .bold)).foregroundStyle(Brand.ink))
             .contentShape(Rectangle())
             .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
     }

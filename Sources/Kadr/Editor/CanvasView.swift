@@ -115,7 +115,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
         if model.tool == .select, let id = model.selectedID, let a = model.annotations.first(where: { $0.id == id }) {
             let r = toView(a.bounds).insetBy(dx: -4, dy: -4)
-            NSColor.controlAccentColor.setStroke()
+            Brand.keyNS.setStroke()
             let p = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
             p.lineWidth = 1.5
             p.setLineDash([5, 3], count: 2, phase: 0)

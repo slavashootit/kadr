@@ -76,7 +76,7 @@ private struct RecentThumb: View {
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .stroke(hover ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: hover ? 2 : 0.5)
+                .stroke(hover ? Brand.key : Color.primary.opacity(0.12), lineWidth: hover ? 2 : 0.5)
         )
         .scaleEffect(pressed ? 0.94 : (hover ? 1.06 : 1))
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hover)

@@ -22,7 +22,9 @@ VERSION="$(tr -d '[:space:]' < VERSION)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
 
 # App icon generated from an SF Symbol-free drawing script (optional, skipped on failure).
-if [ ! -f build/AppIcon.icns ]; then
+# Regenerated whenever make-icon.swift is newer than the icon.
+if [ ! -f build/AppIcon.icns ] || [ Resources/make-icon.swift -nt build/AppIcon.icns ]; then
+    rm -rf build/AppIcon.iconset
     swift Resources/make-icon.swift build/AppIcon.iconset >/dev/null 2>&1 \
         && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns || true
 fi
