@@ -7,6 +7,9 @@ enum TextIndex {
     private static var texts: [String: String] = load()
     private static var queue: [URL] = []
     private static var working = false
+    private static var sinceSave = 0
+    /// Pictures still waiting for text recognition.
+    static var pending: Int { queue.count + (working ? 1 : 0) }
 
     private static var fileURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -33,6 +36,14 @@ enum TextIndex {
         return texts[url.path]?.contains(q) ?? false
     }
 
+    /// Keeps recognized text when the archive moves a file.
+    static func moved(from old: URL, to new: URL) {
+        guard let t = texts.removeValue(forKey: old.path) else { return }
+        texts[new.path] = t
+    }
+
+    static func flush() { save() }
+
     /// Queues images that are not indexed yet.
     static func index(_ urls: [URL]) {
         let images = urls.filter { ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased()) && texts[$0.path] == nil }
@@ -53,7 +64,10 @@ enum TextIndex {
             }
             texts[url.path] = text
             working = false
-            if queue.isEmpty {
+            sinceSave += 1
+            // Saved in batches, so a long first indexing is not lost if Kadr quits midway.
+            if queue.isEmpty || sinceSave >= 25 {
+                sinceSave = 0
                 save()
                 NotificationCenter.default.post(name: .kadrHistoryChanged, object: nil)
             }
@@ -92,9 +106,15 @@ enum Archiver {
                 .appendingPathComponent(month.string(from: created), isDirectory: true)
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let dest = dir.appendingPathComponent(f.lastPathComponent)
-            if !fm.fileExists(atPath: dest.path), (try? fm.moveItem(at: f, to: dest)) != nil { moved += 1 }
+            if !fm.fileExists(atPath: dest.path), (try? fm.moveItem(at: f, to: dest)) != nil {
+                moved += 1
+                // History scans the archive too; the recognized text follows the file.
+                TextIndex.moved(from: f, to: dest)
+                History.moved(from: f, to: dest)
+            }
         }
         if moved > 0 {
+            TextIndex.flush()
             NSLog("Kadr: archived \(moved) capture(s)")
             NotificationCenter.default.post(name: .kadrHistoryChanged, object: nil)
         }

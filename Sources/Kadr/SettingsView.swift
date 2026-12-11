@@ -330,6 +330,7 @@ private enum HistoryFilter: String, CaseIterable {
 
 private struct HistoryView: View {
     @Local private var urls = History.urls
+    @Local private var dates: [URL: Date] = Dictionary(History.entries.map { ($0.url, $0.date) }, uniquingKeysWith: { a, _ in a })
     @Local private var filter = HistoryFilter.all
     @Local private var selection: Set<URL> = []
     @Local private var query = ""
@@ -348,8 +349,7 @@ private struct HistoryView: View {
         var byDay: [Date: [URL]] = [:]
         let q = query.trimmingCharacters(in: .whitespaces)
         for u in urls where filter.matches(u) && (q.isEmpty || TextIndex.matches(u, q)) {
-            let date = (try? u.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-            let day = cal.startOfDay(for: date)
+            let day = cal.startOfDay(for: dates[u] ?? .distantPast)
             if byDay[day] == nil { order.append(day) }
             byDay[day, default: []].append(u)
         }
@@ -367,6 +367,9 @@ private struct HistoryView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "photo.on.rectangle.angled").font(.system(size: 40)).foregroundStyle(.secondary)
                     Text(urls.isEmpty ? "Ще немає знімків" : query.isEmpty ? "У цьому розділі порожньо" : "Нічого не знайдено").foregroundStyle(.secondary)
+                    if !urls.isEmpty, !query.isEmpty, TextIndex.pending > 0 {
+                        Text("Ще читаю текст на знімках: лишилось \(TextIndex.pending)").font(.caption).foregroundStyle(.tertiary)
+                    }
                     if urls.isEmpty {
                         Text("Зроби перший: меню Kadr у рядку меню").font(.caption).foregroundStyle(.tertiary)
                     }
@@ -454,7 +457,9 @@ private struct HistoryView: View {
     }
 
     private func reload() {
-        urls = History.urls
+        let entries = History.entries
+        urls = entries.map(\.url)
+        dates = Dictionary(entries.map { ($0.url, $0.date) }, uniquingKeysWith: { a, _ in a })
         selection = selection.filter { urls.contains($0) }
     }
 

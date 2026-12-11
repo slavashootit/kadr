@@ -264,8 +264,13 @@ final class Recorder: ObservableObject {
     }
 
     private func tick() {
-        let shown = Int(elapsed)
-        elapsed = recordedBefore + (partStart.map { Date().timeIntervalSince($0) } ?? 0)
+        let now = recordedBefore + (partStart.map { Date().timeIntervalSince($0) } ?? 0)
+        // The panel shows whole seconds: publishing only then keeps it from redrawing 20 times a second.
+        if Int(now) != Int(elapsed) {
+            elapsed = now
+            onStateChange?()
+        }
+        guard micAvailable else { return }
         let live = micOn && stream != nil
         micLevels.removeFirst()
         micLevels.append(live ? micPeak : 0)
@@ -273,7 +278,6 @@ final class Recorder: ObservableObject {
         // A fresh part gets a moment to deliver its first mic samples.
         let silent = live && (lastMicSample ?? partStart).map { Date().timeIntervalSince($0) > 1.5 } == true
         if silent != micSilent { micSilent = silent }
-        if Int(elapsed) != shown { onStateChange?() }
     }
 
     func cancel() async {

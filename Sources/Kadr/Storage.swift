@@ -177,27 +177,109 @@ enum Sound {
     }
 }
 
-/// Recent captures, newest first.
+/// All captures, newest first: every picture and video in the save folder and its «Архів», plus files saved
+/// elsewhere (edits of opened images, "Зберегти як…") that are remembered in a short list.
+/// The folder is scanned once and rescanned when something changes, so the menu stays instant.
+@MainActor
 enum History {
-    static let limit = 300
+    struct Entry { let url: URL; let date: Date }
 
-    static var urls: [URL] {
-        (UserDefaults.standard.stringArray(forKey: PrefKey.history) ?? [])
-            .map { URL(fileURLWithPath: $0) }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    /// Files outside the save folder that Kadr wrote or edited.
+    static let outsideLimit = 300
+    static let mediaExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "mp4", "mov", "heic", "tiff"]
+    private static let clearedKey = "historyClearedAt"
+
+    private static var cache: [Entry]?
+    private static var cachedFolderStamp: Date?
+    private static var observer: NSObjectProtocol?
+
+    static var urls: [URL] { entries.map(\.url) }
+
+    static var entries: [Entry] {
+        let stamp = folderStamp()
+        if let cache, stamp == cachedFolderStamp { return cache }
+        let fresh = scan()
+        cache = fresh
+        cachedFolderStamp = stamp
+        startObserving()
+        return fresh
     }
 
     static func add(_ url: URL) {
-        var list = UserDefaults.standard.stringArray(forKey: PrefKey.history) ?? []
-        list.removeAll { $0 == url.path }
-        list.insert(url.path, at: 0)
-        UserDefaults.standard.set(Array(list.prefix(limit)), forKey: PrefKey.history)
+        if !isInFolder(url) {
+            var list = UserDefaults.standard.stringArray(forKey: PrefKey.history) ?? []
+            list.removeAll { $0 == url.path }
+            list.insert(url.path, at: 0)
+            UserDefaults.standard.set(Array(list.prefix(outsideLimit)), forKey: PrefKey.history)
+        }
         NotificationCenter.default.post(name: .kadrHistoryChanged, object: nil)
     }
 
+    /// Hides everything taken so far from the list; the files stay where they are.
     static func clear() {
+        UserDefaults.standard.set(Date(), forKey: clearedKey)
         UserDefaults.standard.removeObject(forKey: PrefKey.history)
         NotificationCenter.default.post(name: .kadrHistoryChanged, object: nil)
+    }
+
+    /// Keeps a remembered outside file in the list after it moved.
+    static func moved(from old: URL, to new: URL) {
+        guard var list = UserDefaults.standard.stringArray(forKey: PrefKey.history), let i = list.firstIndex(of: old.path) else { return }
+        list[i] = new.path
+        UserDefaults.standard.set(list, forKey: PrefKey.history)
+    }
+
+    static func isInFolder(_ url: URL) -> Bool {
+        url.standardizedFileURL.path.hasPrefix(Storage.folder().standardizedFileURL.path + "/")
+    }
+
+    // MARK: Scan
+
+    private static func startObserving() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(forName: .kadrHistoryChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { cache = nil }
+        }
+    }
+
+    /// Changes whenever a file is added, removed or renamed at the top of the folder or in the archive.
+    private static func folderStamp() -> Date? {
+        let folder = Storage.folder()
+        let archive = folder.appendingPathComponent("Архів")
+        let a = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let b = (try? archive.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return [a, b].compactMap { $0 }.max()
+    }
+
+    private static func scan() -> [Entry] {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.creationDateKey, .isRegularFileKey]
+        let folder = Storage.folder()
+        var seen = Set<String>()
+        var out: [Entry] = []
+        func take(_ u: URL) {
+            let ext = u.pathExtension.lowercased()
+            guard mediaExtensions.contains(ext), !isRecordingPart(u), seen.insert(u.path).inserted,
+                  let v = try? u.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { return }
+            out.append(Entry(url: u, date: v.creationDate ?? .distantPast))
+        }
+        for u in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? [] { take(u) }
+        let archive = folder.appendingPathComponent("Архів", isDirectory: true)
+        if let e = fm.enumerator(at: archive, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) {
+            for case let u as URL in e { take(u) }
+        }
+        for p in UserDefaults.standard.stringArray(forKey: PrefKey.history) ?? [] where fm.fileExists(atPath: p) {
+            take(URL(fileURLWithPath: p))
+        }
+        if let cleared = UserDefaults.standard.object(forKey: clearedKey) as? Date {
+            out.removeAll { $0.date < cleared }
+        }
+        return out.sorted { $0.date > $1.date }
+    }
+
+    /// Pieces of a take that is still being written (or was interrupted) are not captures yet.
+    static func isRecordingPart(_ u: URL) -> Bool {
+        u.deletingPathExtension().lastPathComponent.range(of: #" part\d+$"#, options: .regularExpression) != nil
     }
 }
 
