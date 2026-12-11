@@ -51,7 +51,7 @@ struct KeyCombo: Codable, Equatable {
 }
 
 enum HotKeyAction: String, CaseIterable, Identifiable {
-    case area, window, fullscreen, previousArea, recordVideo, recordGIF, ocr, scrolling, pinClipboard, toggleDesktop, history, picker
+    case area, window, fullscreen, previousArea, recordVideo, recordGIF, ocr, scrolling, pinClipboard, toggleDesktop, history, picker, ruler
 
     var id: String { rawValue }
 
@@ -69,6 +69,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .toggleDesktop: return "Сховати/показати іконки"
         case .history: return "Історія знімків"
         case .picker: return "Одна клавіша: вибір дії"
+        case .ruler: return "Лінійка (вимір у пікселях)"
         }
     }
 
@@ -87,6 +88,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .toggleDesktop: return nil
         case .history: return KeyCombo(keyCode: UInt32(kVK_ANSI_H), modifiers: m, key: "H")
         case .picker: return KeyCombo(keyCode: UInt32(kVK_ANSI_K), modifiers: m, key: "K")
+        case .ruler: return nil
         }
     }
 

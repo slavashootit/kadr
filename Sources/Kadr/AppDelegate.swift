@@ -30,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         Recorder.shared.onStateChange = { [weak self] in self?.updateStatusItem() }
+        if let i = CommandLine.arguments.firstIndex(of: "-previewScene") {
+            let scene = CommandLine.arguments[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { DebugScene.run(scene) }
+        }
         Archiver.start()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -204,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mm.addItem(timer)
         mm.addItem(.separator())
         add("Розпізнати текст (OCR)", "text.viewfinder", .ocr, to: mm)
+        add("Лінійка (вимір у пікселях)", "ruler", .ruler, to: mm)
         add("Закріпити з буфера", "pin", .pinClipboard, to: mm)
         item("Редагувати з буфера", "pencil.tip.crop.circle", #selector(annotateClipboard), to: mm)
         item("Відкрити зображення…", "photo", #selector(openFile), key: "o", to: mm)

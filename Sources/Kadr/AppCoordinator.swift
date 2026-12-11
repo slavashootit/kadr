@@ -25,6 +25,7 @@ final class AppCoordinator {
         case .picker:
             if Recorder.shared.isRecording { HUD.error("Спершу зупини запис"); return }
             ActionPicker.show { [weak self] a in self?.perform(a) }
+        case .ruler: run { await Ruler.run() }
         }
     }
 
