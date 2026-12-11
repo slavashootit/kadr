@@ -24,6 +24,18 @@ jobs:
             echo "Tag ${GITHUB_REF_NAME} != VERSION file ($VERSION)"; exit 1
           fi
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+      # The updater installs only releases signed with "Kadr Dev". Without the secrets the build
+      # below stops before anything is published.
+      - name: Signing certificate
+        env:
+          SIGN_P12: ${{ secrets.KADR_SIGN_P12 }}
+          SIGN_PASSWORD: ${{ secrets.KADR_SIGN_PASSWORD }}
+        run: |
+          if [ -n "$SIGN_P12" ]; then
+            ./scripts/import-signing.sh "$RUNNER_TEMP"
+            echo "KADR_SIGN_ID=Kadr Dev" >> "$GITHUB_ENV"
+          fi
+
       - name: Build and pack
         run: ./build.sh dmg
       - name: Publish release

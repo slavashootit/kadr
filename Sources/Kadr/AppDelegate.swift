@@ -7,7 +7,9 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
-    let updater = Updater(.init(repo: "slavashootit/kadr", bundleID: "com.slava.kadr", assetSuffix: ".zip"))
+    let updater = Updater(.init(repo: "slavashootit/kadr", bundleID: "com.slava.kadr",
+                                        // "Kadr Dev": every release zip must be signed with it.
+                                        releaseCertificates: ["0acb1c46de74d11b11da98b935a0464cea574b0b"], assetSuffix: ".zip"))
     private var announcedUpdate: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {

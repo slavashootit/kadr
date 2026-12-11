@@ -4,8 +4,9 @@
 #   ./build.sh install   -> also copies to /Applications and launches
 #   ./build.sh dmg       -> also packs build/Kadr.dmg and build/Kadr.zip for distribution
 # The version comes from the VERSION file (single source of truth).
-# Optional: KADR_SIGN_ID="Kadr Dev" to sign with a stable self-signed certificate,
-# so macOS keeps the Screen Recording permission between rebuilds.
+# Signs with "Kadr Dev" when this Mac has it (KADR_SIGN_ID overrides), so macOS keeps the
+# Screen Recording permission between rebuilds. `dmg` refuses to pack a release signed with
+# anything the in-app updater would not install.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -27,12 +28,17 @@ if [ ! -f build/AppIcon.icns ]; then
 fi
 [ -f build/AppIcon.icns ] && cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
-SIGN_ID="${KADR_SIGN_ID:--}"
+SIGN_ID="${KADR_SIGN_ID:-}"
+if [ -z "$SIGN_ID" ] && security find-certificate -c "Kadr Dev" >/dev/null 2>&1; then
+    SIGN_ID="Kadr Dev"
+fi
+SIGN_ID="${SIGN_ID:--}"
 codesign --force --sign "$SIGN_ID" "$APP"
 echo "Built $APP (signed with: $SIGN_ID)"
 
 if [ "${1:-}" = "dmg" ]; then
     rm -rf build/dmg build/Kadr.dmg build/Kadr.zip
+    ./scripts/check-release-signature.sh "$APP"
     mkdir -p build/dmg
     cp -R "$APP" build/dmg/
     ln -s /Applications build/dmg/Applications
