@@ -1,4 +1,5 @@
 import AppKit
+import KadrLogic
 import Vision
 
 enum OCR {
@@ -40,6 +41,27 @@ enum OCR {
             let payloads = (codes.results ?? []).compactMap { $0.payloadStringValue }
             var out = lines.joined(separator: "\n")
             if !payloads.isEmpty { out += (out.isEmpty ? "" : "\n\n") + payloads.joined(separator: "\n") }
+            return out
+        }.value
+    }
+
+    /// Places of emails, phone numbers and card numbers on the picture, as pixel rects (top-left origin).
+    static func sensitiveRegions(in image: CGImage) async throws -> [(rect: CGRect, kind: SensitiveText.Kind)] {
+        try await Task.detached(priority: .userInitiated) {
+            let req = VNRecognizeTextRequest()
+            req.recognitionLevel = .accurate
+            req.usesLanguageCorrection = false   // numbers and addresses must stay as printed
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([req])
+            let w = CGFloat(image.width), h = CGFloat(image.height)
+            var out: [(CGRect, SensitiveText.Kind)] = []
+            for o in req.results ?? [] {
+                guard let cand = o.topCandidates(1).first else { continue }
+                for m in SensitiveText.matches(in: cand.string) {
+                    guard let box = try? cand.boundingBox(for: m.range)?.boundingBox else { continue }
+                    let r = CGRect(x: box.minX * w, y: (1 - box.maxY) * h, width: box.width * w, height: box.height * h)
+                    out.append((r.insetBy(dx: -4, dy: -3).intersection(CGRect(x: 0, y: 0, width: w, height: h)), m.kind))
+                }
+            }
             return out
         }.value
     }

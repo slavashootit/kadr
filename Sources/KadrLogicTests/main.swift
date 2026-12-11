@@ -54,5 +54,16 @@ check(RowSignature.offset(from: a, to: RowSignature(page(width: 300, height: 400
 check(RowSignature.offset(from: a, to: RowSignature(page(width: 300, height: 400, from: 0))!) == 0, "no scroll gives 0")
 check(RowSignature.offset(from: a, to: RowSignature(page(width: 300, height: 400, from: 5000))!) == nil, "unrelated frame is refused, not glued")
 
+
+// SensitiveText
+func kinds(_ t: String) -> [String] { SensitiveText.matches(in: t).map { $0.kind.rawValue } }
+check(kinds("Пиши на slava.test@gmail.com сьогодні") == ["email"], "email is found")
+check(kinds("Тел. +380 50 123 45 67, дзвони") == ["phone"], "international phone is found")
+check(kinds("Дзвінок 050 123 45 67") == ["phone"], "local phone is found")
+check(kinds("Картка 4242 4242 4242 4242 діє") == ["card"], "valid card number (Luhn) is found")
+check(kinds("Замовлення 1234 5678 9012 3456") == [], "16 digits that fail Luhn are not a card")
+check(kinds("Знімок 2026-12-11 21:45, сума 1 250 000") == [], "dates and amounts are left alone")
+check(kinds("a@b.co і +380501234567") == ["email", "phone"], "several matches come in text order")
+
 print(failures == 0 ? "\nall checks passed" : "\n\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

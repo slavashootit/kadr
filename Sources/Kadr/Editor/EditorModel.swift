@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import KadrLogic
 import SwiftUI
 
 enum Tool: String, CaseIterable, Identifiable {
@@ -294,6 +295,24 @@ final class EditorModel: ObservableObject {
         if !(styleEditing && styleUndoPushed) { pushUndo(); styleUndoPushed = styleEditing }
         annotations[i].color = color
         annotations[i].width = pixelWidth
+    }
+
+    /// Blurs every email, phone number and card number the text recognition finds (one undo step).
+    /// Returns a short summary, or nil when nothing was found.
+    func blurSensitive() async throws -> String? {
+        let found = try await OCR.sensitiveRegions(in: base)
+        guard !found.isEmpty else { return nil }
+        pushUndo()
+        for f in found {
+            annotations.append(Annotation(kind: .blur, color: color, width: pixelWidth,
+                                          start: f.rect.origin, end: CGPoint(x: f.rect.maxX, y: f.rect.maxY), unit: scale))
+        }
+        func count(_ k: SensitiveText.Kind) -> Int { found.filter { $0.kind == k }.count }
+        var parts: [String] = []
+        if count(.email) > 0 { parts.append("пошти: \(count(.email))") }
+        if count(.phone) > 0 { parts.append("телефони: \(count(.phone))") }
+        if count(.card) > 0 { parts.append("картки: \(count(.card))") }
+        return parts.joined(separator: ", ")
     }
 
     // MARK: Filter caches

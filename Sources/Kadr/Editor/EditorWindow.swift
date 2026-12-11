@@ -193,6 +193,20 @@ private struct EditorRootView: View {
         .onChange(of: model.strokeWidth) { model.styleChanged() }
     }
 
+    private func hideSensitive() async {
+        HUD.show("Шукаю пошти, телефони й картки…", symbol: "text.viewfinder", seconds: 3)
+        do {
+            if let summary = try await model.blurSensitive() {
+                HUD.show("Розмито", symbol: "eye.slash", detail: summary, seconds: 5,
+                         action: (title: "Скасувати", run: { model.undo() }))
+            } else {
+                HUD.show("Чутливого не знайшов", symbol: "checkmark.circle", detail: "Пошти, телефони й номери карток на знімку не видно")
+            }
+        } catch {
+            HUD.error("Не вдалося розпізнати текст: \(error.localizedDescription)")
+        }
+    }
+
     private var toolbar: some View {
         HStack(spacing: 10) {
             // Tools, colours and width scroll sideways in a narrow window instead of pushing anything off-screen.
@@ -234,6 +248,11 @@ private struct EditorRootView: View {
             // Outside the scrolling strip, so the width is always visible whatever the window size.
             Divider().frame(height: 22)
             widthControl
+
+            Button { Task { await hideSensitive() } } label: {
+                Label("Сховати чутливе", systemImage: "eye.slash").labelStyle(.titleAndIcon)
+            }
+            .help("Розмити пошти, телефони й номери карток")
 
             Button { showBackground.toggle() } label: {
                 Image(systemName: "photo.artframe")
