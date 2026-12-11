@@ -575,7 +575,24 @@ final class Recorder: ObservableObject {
         chrome.append(panel)
     }
 
+    /// Drawing on the screen while recording (strokes are part of the video).
+    func toggleDraw() {
+        guard isRecording, let (_, screen) = area else { return }
+        if RecordingDraw.shared.active { RecordingDraw.shared.pause() } else {
+            RecordingDraw.shared.start(on: screen, above: controlPanel) { [weak self] in await self?.refreshExclusions() }
+        }
+    }
+
+    /// Windows that appear mid-recording (the drawing tool strip) must be left out of the live stream too.
+    private func refreshExclusions() async {
+        guard let stream, let (_, screen) = area, let content = try? await Capture.content(),
+              let display = Capture.display(for: screen, in: content) else { return }
+        let filter = SCContentFilter(display: display, excludingWindows: Capture.excludedWindows(in: content))
+        try? await stream.updateContentFilter(filter)
+    }
+
     private func tearDownChrome() {
+        RecordingDraw.shared.stop()
         chrome.forEach { $0.orderOut(nil) }
         chrome.removeAll()
         controlPanel = nil
@@ -614,6 +631,7 @@ final class Recorder: ObservableObject {
 
 private struct RecordingControls: View {
     @ObservedObject var recorder: Recorder
+    @ObservedObject private var draw = RecordingDraw.shared
 
     private let recInk = Color(red: 0x2a / 255, green: 0x07 / 255, blue: 0x05 / 255)
 
@@ -642,6 +660,13 @@ private struct RecordingControls: View {
             .disabled(!recorder.isRecording)
             .opacity(recorder.isRecording ? 1 : 0.4)
             .help(recorder.isPaused ? "Продовжити запис" : "Пауза")
+
+            labeled("pencil.tip", draw.active ? "Малюю" : "Малювати", tint: draw.active ? Brand.ink : Surface.icon, filled: draw.active) {
+                recorder.toggleDraw()
+            }
+            .disabled(!recorder.isRecording)
+            .opacity(recorder.isRecording ? 1 : 0.4)
+            .help("Малювати на екрані: стрілки, рамки, олівець. Потрапляє у відео")
 
             Button { Task { await recorder.stop() } } label: {
                 HStack(spacing: 8) {
@@ -673,16 +698,16 @@ private struct RecordingControls: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Surface.border, lineWidth: 1))
     }
 
-    private func labeled(_ symbol: String, _ title: String, tint: Color, action: @escaping () -> Void) -> some View {
+    private func labeled(_ symbol: String, _ title: String, tint: Color, filled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(tint)
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Surface.text)
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(filled ? Brand.ink : Surface.text)
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 36)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Surface.button))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Surface.border, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(filled ? Brand.key : Surface.button))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(filled ? Color.clear : Surface.border, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

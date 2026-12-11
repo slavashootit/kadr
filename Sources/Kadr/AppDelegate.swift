@@ -30,10 +30,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         Recorder.shared.onStateChange = { [weak self] in self?.updateStatusItem() }
-        if let i = CommandLine.arguments.firstIndex(of: "-previewScene") {
-            let scene = CommandLine.arguments[i + 1]
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { DebugScene.run(scene) }
-        }
         Archiver.start()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
