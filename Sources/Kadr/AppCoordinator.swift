@@ -22,6 +22,9 @@ final class AppCoordinator {
         case .pinClipboard: pinClipboard()
         case .toggleDesktop: DesktopIcons.shared.toggle()
         case .history: HistoryWindow.show()
+        case .picker:
+            if Recorder.shared.isRecording { HUD.error("Спершу зупини запис"); return }
+            ActionPicker.show { [weak self] a in self?.perform(a) }
         }
     }
 
