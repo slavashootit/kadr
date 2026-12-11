@@ -420,7 +420,7 @@ private struct HistoryView: View {
             .frame(maxWidth: 260)
             Spacer()
             if selection.isEmpty {
-                Button("Очистити історію") { History.clear(); reload() }
+                Button("Очистити історію") { confirmClear() }
             } else {
                 Text("Вибрано: \(selection.count)").font(.caption).foregroundStyle(.secondary)
                 Button("Копіювати") {
@@ -431,15 +431,25 @@ private struct HistoryView: View {
                 }
                 .keyboardShortcut("c", modifiers: .command)
                 Button("У кошик") {
-                    for u in selection { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) }
+                    let picked = Array(selection)
                     selection = []
-                    reload()
+                    HUD.trashWithUndo(picked) { reload() }
                 }
                 Button("Зняти вибір") { selection = [] }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+    }
+
+    private func confirmClear() {
+        let a = NSAlert()
+        a.messageText = "Очистити історію?"
+        a.informativeText = "Знімки зникнуть із цього списку й меню. Самі файли лишаться в теці."
+        a.addButton(withTitle: "Очистити")
+        a.addButton(withTitle: "Скасувати")
+        a.buttons.first?.hasDestructiveAction = true
+        if a.runModal() == .alertFirstButtonReturn { History.clear(); reload() }
     }
 
     private func reload() {
@@ -513,7 +523,7 @@ private struct HistoryCell: View {
             }
             Button("Показати у Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Divider()
-            Button("У кошик") { try? FileManager.default.trashItem(at: url, resultingItemURL: nil); changed() }
+            Button("У кошик") { HUD.trashWithUndo([url], then: changed) }
         }
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
         .help(url.lastPathComponent)

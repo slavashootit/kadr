@@ -44,7 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if UserDefaults.standard.object(forKey: "didShowWelcome") == nil {
             UserDefaults.standard.set(true, forKey: "didShowWelcome")
-            HUD.show("Kadr працює в рядку меню", symbol: "camera.viewfinder", detail: "⌥⇧1 — область · ⌥⇧2 — вікно · ⌥⇧5 — запис відео", seconds: 5)
+            let keys = [(HotKeyAction.area, "область"), (.window, "вікно"), (.recordVideo, "запис відео")]
+                .compactMap { a, name in HotKeyStore.combo(for: a).map { "\($0.display) — \(name)" } }
+                .joined(separator: " · ")
+            HUD.show("Kadr працює в рядку меню", symbol: "camera.viewfinder", detail: keys.isEmpty ? "Усі дії — у меню Kadr" : keys, seconds: 6)
         }
     }
 

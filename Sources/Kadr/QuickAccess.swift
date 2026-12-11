@@ -277,7 +277,7 @@ final class QuickAccess {
         case .open:
             if let u = item.kind == .image ? item.ensureFile() : item.fileURL { NSWorkspace.shared.open(u) }
         case .delete:
-            if let u = item.fileURL { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) }
+            if let u = item.fileURL { HUD.trashWithUndo([u]) }
             close(item)
         case .gif:
             guard let u = item.fileURL else { return }

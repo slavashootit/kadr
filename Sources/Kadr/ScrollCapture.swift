@@ -41,7 +41,7 @@ final class ScrollCapture: ObservableObject {
             config = cfg
         } catch {
             tearDown()
-            Capture.showPermissionAlert()
+            Capture.report(error)
             return
         }
 

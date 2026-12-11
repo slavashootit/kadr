@@ -23,7 +23,18 @@ enum Capture {
         do {
             return try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         } catch {
-            throw KadrError.noPermission
+            throw hasPermission() ? error : KadrError.noPermission
+        }
+    }
+
+    /// Shows the permission window only when the permission is really missing; any other failure says what went wrong.
+    static func report(_ error: Error) {
+        if case KadrError.noPermission = error {
+            showPermissionAlert()
+        } else if !hasPermission() {
+            showPermissionAlert()
+        } else {
+            HUD.error("Не вдалося зробити знімок", detail: error.localizedDescription)
         }
     }
 
@@ -54,10 +65,11 @@ enum Capture {
     static func shotsOfAllScreens() async throws -> (shots: [DisplayShot], content: SCShareableContent) {
         let content = try await content()
         var shots: [DisplayShot] = []
+        var lastError: Error?
         for screen in NSScreen.screens {
-            if let s = try? await shot(of: screen, content: content) { shots.append(s) }
+            do { shots.append(try await shot(of: screen, content: content)) } catch { lastError = error }
         }
-        if shots.isEmpty { throw KadrError.noPermission }
+        if shots.isEmpty { throw lastError ?? KadrError.noDisplay }
         return (shots, content)
     }
 

@@ -37,7 +37,7 @@ final class SelectionController {
             shots = r.shots
             candidates = Capture.windowCandidates(r.content)
         } catch {
-            Capture.showPermissionAlert()
+            Capture.report(error)
             return nil
         }
         return await withCheckedContinuation { (cont: CheckedContinuation<SelectionResult?, Never>) in

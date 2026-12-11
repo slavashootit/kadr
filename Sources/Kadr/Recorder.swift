@@ -38,10 +38,15 @@ final class Recorder: ObservableObject {
     private var keyMonitor: Any?
     private var cancelled = false
     private var hidDesktop = false
+    /// The countdown before the first frame: stop, cancel, the hotkey and Esc all abort it.
+    private(set) var countingDown = false
+    private var abortCountdown = false
     var onStateChange: (() -> Void)?
 
     func toggle(gif: Bool) {
-        if isRecording { Task { await stop() } } else { Task { await start(gif: gif) } }
+        if isRecording { Task { await stop() } }
+        else if countingDown { abortCountdown = true }
+        else { Task { await start(gif: gif) } }
     }
 
     func start(gif: Bool) async {
@@ -82,7 +87,18 @@ final class Recorder: ObservableObject {
             hidDesktop = true
         }
         showControlPanel(rect: rect, on: screen)
-        await Countdown.run(seconds: Prefs.recordCountdown, on: screen)
+        abortCountdown = false
+        countingDown = true
+        let esc = HotKeyCenter.shared.registerTemporary(keyCode: 53) { [weak self] in self?.abortCountdown = true }
+        let counted = await Countdown.run(seconds: Prefs.recordCountdown, on: screen) { [weak self] in self?.abortCountdown ?? true }
+        HotKeyCenter.shared.unregisterTemporary(esc)
+        countingDown = false
+        guard counted else {
+            tearDownChrome()
+            restoreScene()
+            HUD.show("Запис скасовано", symbol: "xmark.circle")
+            return
+        }
         let gif = asGIF
 
         do {
@@ -261,11 +277,13 @@ final class Recorder: ObservableObject {
     }
 
     func cancel() async {
+        if countingDown { abortCountdown = true; return }
         cancelled = true
         await stop()
     }
 
     func stop() async {
+        if countingDown { abortCountdown = true; return }
         guard isRecording else { return }
         while switching { try? await Task.sleep(nanoseconds: 50_000_000) }
         guard isRecording else { return }
@@ -601,7 +619,7 @@ private struct RecordingControls: View {
         HStack(spacing: 10) {
             Circle().fill(recorder.isPaused ? Color.orange : Color.red).frame(width: 10, height: 10)
                 .opacity(recorder.isRecording ? 1 : 0.4)
-            Text(recorder.isRecording ? recorder.elapsedString : "Готуюсь…")
+            Text(recorder.isRecording ? recorder.elapsedString : "Відлік…")
                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                 .foregroundStyle(recorder.isPaused ? Color.orange : Color.white)
                 .frame(width: 58, alignment: .leading)

@@ -66,7 +66,7 @@ final class AppCoordinator {
             let shot = try await Capture.shot(of: screen, content: content)
             deliver(image: shot.image, scale: shot.scale, screenRect: screen.frame)
         } catch {
-            Capture.showPermissionAlert()
+            Capture.report(error)
         }
     }
 
@@ -79,7 +79,7 @@ final class AppCoordinator {
             let (img, scale) = try await Capture.image(of: rect, on: screen)
             deliver(image: img, scale: scale, screenRect: screen.globalRect(fromTopLeft: rect))
         } catch {
-            Capture.showPermissionAlert()
+            Capture.report(error)
         }
     }
 

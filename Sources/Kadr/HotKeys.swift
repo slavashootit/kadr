@@ -122,6 +122,9 @@ final class HotKeyCenter {
 
     private var refs: [UInt32: EventHotKeyRef] = [:]
     private var actions: [UInt32: () -> Void] = [:]
+    private var tempRefs: [UInt32: EventHotKeyRef] = [:]
+    private var tempActions: [UInt32: () -> Void] = [:]
+    private var nextTempID: UInt32 = 1000
     private var handlerInstalled = false
     private(set) var failed: [HotKeyAction] = []
 
@@ -149,7 +152,26 @@ final class HotKeyCenter {
         actions.removeAll()
     }
 
-    fileprivate func fire(_ id: UInt32) { actions[id]?() }
+    fileprivate func fire(_ id: UInt32) { (actions[id] ?? tempActions[id])?() }
+
+    /// A key that works system-wide only for a moment (e.g. Esc while a countdown runs). Nil if it is taken.
+    func registerTemporary(keyCode: Int, modifiers: UInt32 = 0, _ handler: @escaping () -> Void) -> UInt32? {
+        installHandlerIfNeeded()
+        let id = nextTempID
+        nextTempID += 1
+        var ref: EventHotKeyRef?
+        let hkID = EventHotKeyID(signature: OSType(0x4B41_4452), id: id)
+        guard RegisterEventHotKey(UInt32(keyCode), modifiers, hkID, GetApplicationEventTarget(), 0, &ref) == noErr, let ref else { return nil }
+        tempRefs[id] = ref
+        tempActions[id] = handler
+        return id
+    }
+
+    func unregisterTemporary(_ id: UInt32?) {
+        guard let id, let ref = tempRefs.removeValue(forKey: id) else { return }
+        UnregisterEventHotKey(ref)
+        tempActions[id] = nil
+    }
 
     private func installHandlerIfNeeded() {
         guard !handlerInstalled else { return }
