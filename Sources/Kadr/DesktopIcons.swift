@@ -6,19 +6,32 @@ import ScreenCaptureKit
 final class DesktopIcons {
     static let shared = DesktopIcons()
     private var windows: [NSWindow] = []
-    var isHidden: Bool { !windows.isEmpty }
+    /// What the user asked for last. The cover is built asynchronously, so a quick hide→show (or a recording
+    /// that ends fast) must not leave a cover that arrives after "show".
+    private var wantHidden = false
+    private var generation = 0
+    var isHidden: Bool { wantHidden }
 
-    func toggle() { isHidden ? show() : hide() }
+    func toggle() {
+        if isHidden { show() } else { Task { await hide() } }
+    }
 
     func show() {
+        wantHidden = false
+        generation += 1
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
     }
 
-    func hide() {
-        guard !isHidden else { return }
-        Task {
+    /// Returns once the icons are covered (or the request was overtaken by `show`).
+    func hide(announce: Bool = true) async {
+        guard !wantHidden else { return }
+        wantHidden = true
+        generation += 1
+        let mine = generation
+        do {
             let wallpapers = await wallpaperShots()
+            guard wantHidden, generation == mine else { return }
             for screen in NSScreen.screens {
                 let w = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
                 w.setFrame(screen.frame, display: false)
@@ -41,7 +54,7 @@ final class DesktopIcons {
                 w.orderFront(nil)
                 windows.append(w)
             }
-            HUD.show("Іконки робочого столу сховано", symbol: "eye.slash")
+            if announce { HUD.show("Іконки робочого столу сховано", symbol: "eye.slash") }
         }
     }
 

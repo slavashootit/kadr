@@ -89,8 +89,8 @@ final class Recorder: ObservableObject {
             HUD.error("Немає доступу до мікрофона — пишу без нього")
         }
         if Prefs.recordHideDesktop, !DesktopIcons.shared.isHidden {
-            DesktopIcons.shared.hide()
             hidDesktop = true
+            await DesktopIcons.shared.hide(announce: false)   // covered before the first frame
         }
         showControlPanel(rect: rect, on: screen)
         abortCountdown = false
