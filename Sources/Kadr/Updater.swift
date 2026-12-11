@@ -40,6 +40,8 @@ final class Updater: ObservableObject {
     @Published private(set) var available: Release?
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var lastChecked: Date?
+    /// Why the last check did not work, in words for the user; nil after a check that did.
+    @Published private(set) var checkError: String?
 
     /// Called right before the app quits for the swap (stop workers, save state).
     var beforeRelaunch: (() -> Void)?
@@ -76,12 +78,16 @@ final class Updater: ObservableObject {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            if case .installing = phase { return }   // an install began while we were asking
+            let http = response as? HTTPURLResponse
+            guard let http, http.statusCode == 200 else {
+                return checkFailed(Self.reason(status: http?.statusCode ?? 0,
+                                               rateLimitLeft: http?.value(forHTTPHeaderField: "x-ratelimit-remaining")))
+            }
+            guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let tag = json["tag_name"] as? String,
                   let page = (json["html_url"] as? String).flatMap(URL.init(string:)) else {
-                phase = .failed("GitHub не відповів як слід")
-                return
+                return checkFailed("GitHub надіслав незрозумілу відповідь")
             }
             lastChecked = Date()
             let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
@@ -90,17 +96,51 @@ final class Updater: ObservableObject {
                 .compactMap { $0["browser_download_url"] as? String }
                 .first { $0.hasSuffix(config.assetSuffix) }
                 .flatMap(URL.init(string:))
-            guard Self.isNewer(version, than: Self.current), let assetURL else {
+            guard Self.isNewer(version, than: Self.current) else {
                 available = nil
+                checkError = nil
                 phase = .upToDate
                 return
             }
+            guard let assetURL else {
+                available = nil
+                return checkFailed("у релізі \(version) немає файла \(config.assetSuffix) для встановлення")
+            }
+            checkError = nil
             let release = Release(version: version, page: page, asset: assetURL, notes: json["body"] as? String ?? "")
             available = release
             phase = .available
             onFound?(release)
         } catch {
-            phase = .failed("Немає зв'язку з GitHub")
+            if case .installing = phase { return }
+            checkFailed(Self.reason(for: error))
+        }
+    }
+
+    private func checkFailed(_ reason: String) {
+        checkError = reason
+        phase = available == nil ? .idle : .available
+    }
+
+    nonisolated static func reason(status: Int, rateLimitLeft: String?) -> String {
+        if status == 429 || (status == 403 && rateLimitLeft == "0") {
+            return "GitHub тимчасово обмежив запити з цієї мережі, спробуй за годину"
+        }
+        switch status {
+        case 404: return "на GitHub не знайдено релізів (код 404)"
+        case 500...: return "збій на боці GitHub (код \(status))"
+        default: return "GitHub відповів кодом \(status)"
+        }
+    }
+
+    nonisolated static func reason(for error: Error) -> String {
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .networkConnectionLost: return "немає інтернету"
+        case .timedOut: return "GitHub не відповів вчасно"
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return "не вдається з'єднатися з GitHub"
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate:
+            return "не вдалося встановити захищене з'єднання з GitHub"
+        default: return error.localizedDescription
         }
     }
 
@@ -115,7 +155,9 @@ final class Updater: ObservableObject {
                 }
                 try await MainActor.run { try self.swapAndRelaunch(newApp) }
             } catch {
-                let message = error.localizedDescription
+                let message = error is URLError
+                    ? "Не вдалося завантажити оновлення: \(Self.reason(for: error))"
+                    : error.localizedDescription
                 await MainActor.run {
                     self.phase = .failed(message)
                     self.onInstallFailed?(release, message)

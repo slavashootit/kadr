@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Recorder.shared.onStateChange = { [weak self] in self?.updateStatusItem() }
         Archiver.start()
 
+        updater.onInstallFailed = { release, reason in
+            HUD.show("Kadr \(release.version) не встановився", symbol: "exclamationmark.triangle.fill", detail: reason, seconds: 8)
+        }
         updater.start()
         updaterObserver = updater.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.announceUpdate() }
@@ -96,10 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func checkUpdates() {
         Task {
             await updater.check()
-            if updater.available == nil, updater.phase == .upToDate {
+            if let reason = updater.checkError {
+                HUD.show("Не вдалося перевірити оновлення", symbol: "exclamationmark.triangle.fill", detail: reason, seconds: 6)
+            } else if updater.available == nil, updater.phase == .upToDate {
                 HUD.show("У тебе остання версія Kadr \(Updater.current)", symbol: "checkmark.circle")
-            } else if case .failed(let text) = updater.phase {
-                HUD.error(text)
             }
         }
     }
@@ -134,10 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let title: String
             switch updater.phase {
             case .installing(let text): title = text
-            case .failed(let text): title = "Оновити до \(release.version) — минулого разу: \(text)"
             default: title = "Є оновлення — оновити до \(release.version)"
             }
             item(title, "arrow.down.circle.fill", #selector(installUpdate), to: menu)
+            if case .failed(let reason) = updater.phase {
+                menu.addItem(NSMenuItem(title: reason, action: nil, keyEquivalent: ""))
+            }
             menu.addItem(.separator())
         }
 
@@ -205,7 +210,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         item("Налаштування…", "gearshape", #selector(openSettings), key: ",", to: menu)
-        if updater.available == nil {
+        if updater.available == nil, let reason = updater.checkError {
+            item("Не вдалося перевірити оновлення. Спробувати ще", "exclamationmark.triangle", #selector(checkUpdates), to: menu)
+            menu.addItem(NSMenuItem(title: "Причина: \(reason)", action: nil, keyEquivalent: ""))
+        } else if updater.available == nil {
             item(updater.phase == .checking ? "Перевіряю оновлення…" : "Перевірити оновлення · \(Updater.current)",
                  nil, #selector(checkUpdates), to: menu)
         }
