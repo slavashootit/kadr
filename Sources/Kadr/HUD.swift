@@ -59,16 +59,23 @@ enum HUD {
     /// Moves files to the Trash and offers "Повернути" for a few seconds.
     static func trashWithUndo(_ urls: [URL], then changed: @escaping () -> Void = {}) {
         var moved: [(from: URL, to: URL)] = []
+        var layers: [(from: URL, to: URL)] = []   // the editable "….kadr" files that belong to trashed screenshots
         for u in urls {
             var result: NSURL?
-            if (try? FileManager.default.trashItem(at: u, resultingItemURL: &result)) != nil, let r = result as URL? { moved.append((u, r)) }
+            if (try? FileManager.default.trashItem(at: u, resultingItemURL: &result)) != nil, let r = result as URL? {
+                moved.append((u, r))
+                if let p = EditorProject.existing(for: u) {
+                    var pr: NSURL?
+                    if (try? FileManager.default.trashItem(at: p, resultingItemURL: &pr)) != nil, let r2 = pr as URL? { layers.append((p, r2)) }
+                }
+            }
         }
         guard !moved.isEmpty else { HUD.error("Не вдалося перенести в кошик"); return }
         NotificationCenter.default.post(name: .kadrHistoryChanged, object: nil)
         changed()
         HUD.show(moved.count == 1 ? "У кошику" : "У кошику: \(moved.count)", symbol: "trash", detail: moved.count == 1 ? moved[0].from.lastPathComponent : nil,
                  action: ("Повернути", {
-                     for m in moved { try? FileManager.default.moveItem(at: m.to, to: m.from) }
+                     for m in moved + layers { try? FileManager.default.moveItem(at: m.to, to: m.from) }
                      NotificationCenter.default.post(name: .kadrHistoryChanged, object: nil)
                      changed()
                      HUD.show("Повернуто", symbol: "arrow.uturn.backward")

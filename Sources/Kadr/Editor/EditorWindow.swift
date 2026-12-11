@@ -9,7 +9,17 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     static func open(_ item: CaptureItem) {
         guard item.image != nil else { return }
+        // A screenshot that was edited and saved before opens with its layers, not as a flat picture.
+        var restored: EditorProject?
+        var item = item
+        if let u = item.fileURL, let saved = EditorProject.load(for: u) {
+            restored = saved.project
+            item = CaptureItem(image: saved.base, scale: saved.project.scale, fileURL: u, screenRect: item.screenRect)
+        }
         let c = EditorWindowController(item: item)
+        if let restored { c.model.restore(restored) } else if let u = item.fileURL, !EditedName.isEdited(u), !u.path.hasPrefix(Storage.tempDir.path) {
+            c.originalURL = u   // the clean file this editing session started from
+        }
         openEditors.append(c)
         c.window?.center()
         c.showWindow(nil)
@@ -30,6 +40,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     let model: EditorModel
     let canvas: CanvasView
+    /// The untouched file next to which the edited copy and its ".kadr" layers are saved (nil: embedded in the project).
+    var originalURL: URL?
 
     init(item: CaptureItem) {
         model = EditorModel(item: item)
@@ -109,6 +121,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         }
         do {
             try Storage.write(img, scale: model.scale, to: url)
+            EditorProject.write(model: model, flat: url, original: originalURL)
             item.fileURL = url
             History.add(url)
             model.dirty = false
