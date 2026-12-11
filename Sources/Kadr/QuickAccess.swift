@@ -79,10 +79,12 @@ final class QuickAccess {
     private var hovered: Set<UUID> = []
     private var expanded = false
     private var collapseWork: DispatchWorkItem?
-    private let width: CGFloat = 250
+    private let width: CGFloat = 264
     private let margin: CGFloat = 16
     /// More thumbnails than this fold into a deck instead of growing up the screen.
-    private let deckThreshold = 3
+    private let deckThreshold = 2
+    /// Everything in the card except the thumbnail.
+    private static let chromeHeight: CGFloat = 20 + 8 + 78 + 8 + 26 + 6 + 15
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// Slight overshoot, reads as a spring settling.
@@ -92,7 +94,9 @@ final class QuickAccess {
     func show(_ item: CaptureItem) {
         let thumb = Self.thumbnail(for: item)
         let aspect = thumb.size.width > 0 ? thumb.size.height / thumb.size.width : 0.62
-        let size = CGSize(width: width, height: min(max(width * aspect, 110), 300))
+        // Card = padding + thumbnail + actions (2 rows) + quiet row + hint line.
+        let thumbH = min(max((width - 20) * aspect, 96), 180)
+        let size = CGSize(width: width, height: thumbH + Self.chromeHeight)
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.identifier = Exclusion.identifier
@@ -356,6 +360,16 @@ enum Share {
     }
 }
 
+/// Surfaces of the floating panels (graphite card, quiet buttons).
+enum Surface {
+    static let card = Color(red: 0x1b / 255, green: 0x1d / 255, blue: 0x21 / 255)
+    static let button = Color(red: 0x22 / 255, green: 0x25 / 255, blue: 0x2a / 255)
+    static let border = Color(red: 0x2a / 255, green: 0x2d / 255, blue: 0x33 / 255)
+    static let text = Color(red: 0xec / 255, green: 0xee / 255, blue: 0xf0 / 255)
+    static let muted = Color(red: 0x8b / 255, green: 0x92 / 255, blue: 0x9a / 255)
+    static let icon = Color(red: 0xcf / 255, green: 0xd4 / 255, blue: 0xd9 / 255)
+}
+
 private struct QuickAccessView: View {
     @ObservedObject var item: CaptureItem
     @Local var thumb: NSImage
@@ -363,51 +377,70 @@ private struct QuickAccessView: View {
     let act: (QuickAccess.Action) -> Void
     @Local private var hover = false
 
+    private var isGIF: Bool { item.fileURL?.pathExtension.lowercased() == "gif" }
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
+        VStack(spacing: 8) {
+            thumbnail
+            actions
+            footer
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Surface.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Surface.border, lineWidth: 1))
+        .environment(\.colorScheme, .dark)
+        .onHover { h in
+            withAnimation(.easeOut(duration: 0.12)) { hover = h }
+            onHover(h)
+        }
+        .task {
+            if item.kind == .video, let u = item.fileURL, u.pathExtension.lowercased() != "gif",
+               let t = await QuickAccess.videoThumbnail(u) { thumb = t }
+        }
+    }
+
+    /// Dragging the thumbnail hands the file to any window; double click opens the editor.
+    private var thumbnail: some View {
+        ZStack {
+            GeometryReader { geo in
                 Image(nsImage: thumb)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                if item.kind == .video && !hover {
-                    Image(systemName: "play.circle.fill").font(.system(size: 34)).foregroundStyle(.white.opacity(0.9)).shadow(radius: 4)
-                }
-                if item.collapsed, item.stackCount > 1, !hover {
-                    VStack {
-                        HStack {
-                            Spacer()
-                            Text("×\(item.stackCount)")
-                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(Capsule().fill(.regularMaterial))
-                        }
-                        Spacer()
-                    }
-                    .padding(8)
-                    .transition(.opacity)
-                }
-                // Controls only once the thumbnail has landed at its resting width.
-                if hover, geo.size.width < 300 {
-                    Rectangle().fill(.ultraThinMaterial)
-                    controls.padding(8)
-                }
             }
+            if item.kind == .video && !isGIF {
+                Image(systemName: "play.circle.fill").font(.system(size: 30)).foregroundStyle(.white.opacity(0.9)).shadow(radius: 4)
+            }
+            VStack {
+                HStack {
+                    if hover {
+                        Button { act(.close) } label: {
+                            Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 22, height: 22)
+                                .background(Circle().fill(Color.black.opacity(0.55)))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Закрити")
+                        .transition(.opacity)
+                    }
+                    Spacer()
+                    if item.collapsed, item.stackCount > 1 {
+                        Text("×\(item.stackCount)")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Capsule().fill(.regularMaterial))
+                    }
+                }
+                Spacer()
+            }
+            .padding(6)
         }
-        .environment(\.colorScheme, .dark)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
-        .onHover { h in
-            withAnimation(.easeOut(duration: 0.12)) { hover = h }
-            onHover(h)
-        }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
         .onTapGesture(count: 2) {
-            if item.kind == .image { act(.annotate) } else { act(item.fileURL?.pathExtension.lowercased() == "gif" ? .open : .editVideo) }
-        }
-        .task {
-            if item.kind == .video, let u = item.fileURL, u.pathExtension.lowercased() != "gif",
-               let t = await QuickAccess.videoThumbnail(u) { thumb = t }
+            if item.kind == .image { act(.annotate) } else { act(isGIF ? .open : .editVideo) }
         }
         .onDrag {
             if let url = item.kind == .image ? item.ensureFile() : item.fileURL, let p = NSItemProvider(contentsOf: url) {
@@ -417,63 +450,90 @@ private struct QuickAccessView: View {
         }
     }
 
-    private var controls: some View {
-        GeometryReader { g in controlsBody(compact: g.size.height < 130) }
+    private struct Entry: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let action: QuickAccess.Action
+        var primary = false
     }
 
-    /// Wide, short captures leave little height: put the two pills side by side so the bottom row stays visible.
-    private func controlsBody(compact: Bool) -> some View {
-        VStack(spacing: 0) {
-            HStack {
-                corner("xmark", "Закрити") { act(.close) }
-                Spacer()
-                if item.kind == .image { corner("pin.fill", "Закріпити поверх вікон") { act(.pin) } }
-                corner("square.and.arrow.up", "Поділитися") { act(.upload) }
-            }
-            Spacer()
-            let pills = Group {
-                pill("Копіювати", compact: compact) { act(.copy) }
-                if item.stackCount > 1 {
-                    pill(compact ? "Усі \(item.stackCount)" : "Скопіювати всі \(item.stackCount)", compact: compact) { act(.copyAll) }
-                } else {
-                    pill(item.kind == .image ? "Зберегти" : (compact ? "У Finder" : "Показати у Finder"), compact: compact) { act(.save) }
+    /// Four main actions: the first one (copy) is the blue one.
+    private var mainActions: [Entry] {
+        switch item.kind {
+        case .image:
+            return [Entry(id: "copy", title: "Копіювати", symbol: "doc.on.doc", action: .copy, primary: true),
+                    Entry(id: "save", title: "Зберегти", symbol: "arrow.down.to.line", action: .save),
+                    Entry(id: "edit", title: "Редагувати", symbol: "pencil", action: .annotate),
+                    Entry(id: "pin", title: "Закріпити", symbol: "pin", action: .pin)]
+        case .video where isGIF:
+            return [Entry(id: "copy", title: "Копіювати", symbol: "doc.on.doc", action: .copy, primary: true),
+                    Entry(id: "save", title: "У Finder", symbol: "folder", action: .save),
+                    Entry(id: "open", title: "Відкрити", symbol: "eye", action: .open)]
+        case .video:
+            return [Entry(id: "copy", title: "Копіювати", symbol: "doc.on.doc", action: .copy, primary: true),
+                    Entry(id: "save", title: "У Finder", symbol: "folder", action: .save),
+                    Entry(id: "edit", title: "Обрізати", symbol: "scissors", action: .editVideo),
+                    Entry(id: "gif", title: "У GIF", symbol: "photo.stack", action: .gif)]
+        }
+    }
+
+    private var actions: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+            ForEach(mainActions) { e in
+                Button { act(e.action) } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: e.symbol).font(.system(size: 12, weight: .medium)).frame(width: 15)
+                        Text(e.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .foregroundStyle(e.primary ? Brand.ink : Surface.text)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(e.primary ? Brand.key : Surface.button))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(e.primary ? Color.clear : Surface.border, lineWidth: 1))
+                    .contentShape(Rectangle())
                 }
-            }
-            if compact { HStack(spacing: 6) { pills } } else { VStack(spacing: 6) { pills } }
-            Spacer()
-            HStack {
-                if item.kind == .image {
-                    corner("pencil.tip.crop.circle", "Редагувати") { act(.annotate) }
-                } else if item.fileURL?.pathExtension.lowercased() != "gif" {
-                    corner("scissors", "Обрізати й експортувати") { act(.editVideo) }
-                    corner("photo.stack", "Конвертувати в GIF") { act(.gif) }
-                }
-                Spacer()
-                corner("eye", "Відкрити") { act(.open) }
-                corner("trash", "У кошик") { act(.delete) }
+                .buttonStyle(.plain)
             }
         }
     }
 
-    private func pill(_ title: String, compact: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(width: compact ? 104 : 150, height: 28)
-                .background(Capsule().fill(Color.white.opacity(0.22)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
+    /// Quiet actions, then what dragging does (or "copy all" when captures are stacked).
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 2) {
+                quiet("Поділитися", "square.and.arrow.up", .upload)
+                if item.kind == .image { quiet("Відкрити", "eye", .open) }
+                Spacer(minLength: 0)
+                quiet("У кошик", "trash", .delete)
+            }
+            if item.stackCount > 1 {
+                Button { act(.copyAll) } label: {
+                    Text("Скопіювати всі \(item.stackCount)")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Brand.key)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 2)
+            } else {
+                Text(item.kind == .image ? "Перетягни знімок у будь-яке вікно" : "Перетягни запис у будь-яке вікно")
+                    .font(.system(size: 11.5)).foregroundStyle(Surface.muted)
+                    .padding(.horizontal, 2)
+            }
+        }
+    }
+
+    private func quiet(_ title: String, _ symbol: String, _ action: QuickAccess.Action) -> some View {
+        Button { act(action) } label: {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+                Text(title).font(.system(size: 12, weight: .medium))
+            }
+            .padding(.horizontal, 7)
+            .frame(minHeight: 26)
+            .foregroundStyle(Color(red: 0xae / 255, green: 0xb4 / 255, blue: 0xbb / 255))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func corner(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.white.opacity(0.22)))
-                .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.5))
-        }
-        .buttonStyle(.plain)
-        .help(help)
     }
 }
