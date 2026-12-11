@@ -1,4 +1,5 @@
 import AppKit
+import KadrLogic
 import ScreenCaptureKit
 import SwiftUI
 
@@ -9,6 +10,10 @@ final class ScrollCapture: ObservableObject {
 
     @Published private(set) var running = false
     @Published private(set) var heightPx = 0
+    /// Set when frames stop matching (scrolled too fast or upwards); cleared by the next match.
+    @Published private(set) var stuck = false
+    private var misses = 0
+    private var escKey: UInt32?
     private var strips: [CGImage] = []
     private var lastSig: RowSignature?
     private var loop: Task<Void, Never>?
@@ -48,7 +53,13 @@ final class ScrollCapture: ObservableObject {
         strips = []
         lastSig = nil
         heightPx = 0
+        misses = 0
+        stuck = false
         running = true
+        escKey = HotKeyCenter.shared.registerTemporary(keyCode: 53) { [weak self] in
+            self?.cancel()
+            HUD.show("Скролінг-знімок скасовано", symbol: "xmark.circle")
+        }
         loop = Task { [weak self] in
             while let self, self.running {
                 await self.tick()
@@ -69,7 +80,15 @@ final class ScrollCapture: ObservableObject {
             return
         }
         let dy = await Task.detached(priority: .userInitiated) { RowSignature.offset(from: last, to: sig) }.value
-        guard let dy, dy > 0 else { return }
+        if dy == 0 { return }   // nothing moved
+        guard let dy, dy > 0 else {
+            // No match: the page jumped too far between frames, or went up. Keep the last good frame and say so.
+            misses += 1
+            if misses >= 3, !stuck { stuck = true }
+            return
+        }
+        misses = 0
+        if stuck { stuck = false }
         if let strip = img.cropping(to: CGRect(x: 0, y: img.height - dy, width: img.width, height: dy)) {
             strips.append(strip)
             heightPx += dy
@@ -130,7 +149,7 @@ final class ScrollCapture: ObservableObject {
         border.orderFrontRegardless()
         chrome.append(border)
 
-        let size = CGSize(width: 330, height: 44)
+        let size = CGSize(width: 400, height: 48)
         var origin = CGPoint(x: g.midX - size.width / 2, y: g.maxY + 10)
         if origin.y + size.height > screen.visibleFrame.maxY { origin.y = g.minY - size.height - 10 }
         if origin.y < screen.visibleFrame.minY { origin = CGPoint(x: g.midX - size.width / 2, y: g.maxY - size.height - 10) }
@@ -149,6 +168,8 @@ final class ScrollCapture: ObservableObject {
     }
 
     private func tearDown() {
+        HotKeyCenter.shared.unregisterTemporary(escKey)
+        escKey = nil
         chrome.forEach { $0.orderOut(nil) }
         chrome.removeAll()
         filter = nil
@@ -163,8 +184,12 @@ private struct ScrollControls: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "arrow.down.doc").foregroundStyle(.white)
-            Text(capture.heightPx == 0 ? "Скроль повільно вниз" : "\(capture.heightPx) px")
-                .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(.white)
+            Text(capture.stuck ? "Не зшивається — повернись трохи вгору й скроль повільніше"
+                 : capture.heightPx == 0 ? "Скроль повільно вниз · Esc — скасувати" : "\(capture.heightPx) px · Esc — скасувати")
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundStyle(capture.stuck ? Color.orange : Color.white)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Готово") { capture.finish() }
                 .buttonStyle(.borderedProminent).controlSize(.small)
@@ -172,81 +197,7 @@ private struct ScrollControls: View {
                 .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
-        .frame(width: 330, height: 44)
+        .frame(width: 400, height: 48)
         .background(Capsule().fill(Color.black.opacity(0.85)))
-    }
-}
-
-/// Per-row luminance samples used to find how far content moved between two frames.
-struct RowSignature: Sendable {
-    let rows: Int
-    let cols: Int
-    let data: [Float]
-
-    init?(_ image: CGImage, cols: Int = 96) {
-        let w = image.width, h = image.height
-        guard w > 0, h > 0 else { return nil }
-        var buf = [UInt8](repeating: 0, count: w * h * 4)
-        let ok: Bool = buf.withUnsafeMutableBytes { raw in
-            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-            return true
-        }
-        guard ok else { return nil }
-        let c = min(cols, w)
-        var d = [Float](repeating: 0, count: h * c)
-        for r in 0..<h {
-            let rowBase = r * w * 4
-            for i in 0..<c {
-                let x = (i * w + w / 2) / c
-                let o = rowBase + x * 4
-                d[r * c + i] = 0.299 * Float(buf[o]) + 0.587 * Float(buf[o + 1]) + 0.114 * Float(buf[o + 2])
-            }
-        }
-        rows = h
-        self.cols = c
-        data = d
-    }
-
-    private func variance(rows start: Int, count: Int) -> Float {
-        var sum: Float = 0, sq: Float = 0
-        let n = Float(count * cols)
-        for r in start..<(start + count) {
-            for i in 0..<cols { let v = data[r * cols + i]; sum += v; sq += v * v }
-        }
-        let mean = sum / n
-        return sq / n - mean * mean
-    }
-
-    /// Vertical scroll distance in pixels from `p` to `f` (content moved up), or nil if no confident match.
-    static func offset(from p: RowSignature, to f: RowSignature) -> Int? {
-        guard p.rows == f.rows, p.cols == f.cols, p.rows > 60 else { return nil }
-        let h = p.rows, cols = p.cols
-        let t = max(16, min(64, h / 8))
-        // Pick a template band in the previous frame that has some texture.
-        var tStart: Int?
-        for frac in [0.6, 0.45, 0.75, 0.3] {
-            let s = Int(Double(h) * frac)
-            if s + t < h, p.variance(rows: s, count: t) > 20 { tStart = s; break }
-        }
-        guard let ts = tStart else { return nil }
-
-        var bestErr = Float.infinity
-        var bestY = ts
-        // y = template position in the new frame; scanning from ts downwards prefers small offsets on ties.
-        for y in stride(from: ts, through: 0, by: -1) {
-            var err: Float = 0
-            for k in 0..<t {
-                let pr = (ts + k) * cols, fr = (y + k) * cols
-                for i in 0..<cols { err += abs(p.data[pr + i] - f.data[fr + i]) }
-                if err >= bestErr { break }
-            }
-            if err < bestErr { bestErr = err; bestY = y }
-        }
-        let meanErr = bestErr / Float(t * cols)
-        guard meanErr < 4 else { return nil }
-        return ts - bestY
     }
 }

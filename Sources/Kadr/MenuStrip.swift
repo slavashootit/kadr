@@ -56,6 +56,7 @@ private struct RecentThumb: View {
     let action: () -> Void
     @Local private var hover = false
     @Local private var pressed = false
+    @Local private var videoFrame: NSImage? = nil
 
     private var isImage: Bool { ["png", "jpg", "jpeg", "gif"].contains(url.pathExtension.lowercased()) }
 
@@ -64,6 +65,9 @@ private struct RecentThumb: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.08))
             if isImage, let img = Thumbs.image(for: url) {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
+            } else if let videoFrame {
+                Image(nsImage: videoFrame).resizable().aspectRatio(contentMode: .fill)
+                Image(systemName: "play.fill").font(.system(size: 12)).foregroundStyle(.white).shadow(radius: 2)
             } else {
                 Image(systemName: "film").font(.system(size: 18)).foregroundStyle(.secondary)
             }
@@ -86,6 +90,7 @@ private struct RecentThumb: View {
             }
         }
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+        .task { if !isImage { videoFrame = await QuickAccess.videoThumbnail(url, maxSide: 160) } }
         .help("\(url.lastPathComponent)\nКлік — скопіювати, перетягни — файл")
     }
 }

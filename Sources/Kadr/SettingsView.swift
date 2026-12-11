@@ -7,8 +7,8 @@ enum SettingsWindow {
 
     static func show() {
         if window == nil {
-            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 520),
-                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 580, height: 640),
+                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = "Kadr — налаштування"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView())
@@ -29,7 +29,7 @@ struct SettingsView: View {
             HotKeysTab().tabItem { Label("Клавіші", systemImage: "keyboard") }
         }
         .padding(16)
-        .frame(width: 560, height: 520)
+        .frame(minWidth: 580, idealWidth: 580, minHeight: 560, idealHeight: 640)
     }
 }
 
@@ -45,8 +45,9 @@ private struct GeneralTab: View {
             Section("Збереження") {
                 HStack {
                     Text("Тека").frame(width: 60, alignment: .leading)
-                    Text((folder as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                    Text(URL(fileURLWithPath: folder).lastPathComponent).lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(.secondary)
+                        .help((folder as NSString).abbreviatingWithTildeInPath)
                     Spacer()
                     Button("Змінити…") { pickFolder() }
                     Button { NSWorkspace.shared.open(Storage.folder()) } label: { Image(systemName: "folder") }
@@ -528,7 +529,7 @@ private struct HistoryCell: View {
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
         .help(url.lastPathComponent)
         .task {
-            if isImage { thumb = Thumbs.image(for: url, maxPixel: 480) } else { thumb = QuickAccess.thumbnail(for: CaptureItem(video: url)) }
+            if isImage { thumb = Thumbs.image(for: url, maxPixel: 480) } else { thumb = await QuickAccess.videoThumbnail(url, maxSide: 480) }
         }
     }
 

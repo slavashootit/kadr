@@ -1,4 +1,5 @@
 import AppKit
+import KadrLogic
 
 /// The area to record, in display-local top-left points; shared by the frame editor and the setup panel.
 @MainActor
@@ -21,13 +22,7 @@ final class RecordingArea: ObservableObject {
     }
 
     static func outputSize(points: CGSize, scale: CGFloat, shortSide: Int) -> CGSize {
-        var w = points.width * scale, h = points.height * scale
-        if shortSide > 0, min(w, h) > 0 {
-            let k = CGFloat(shortSide) / min(w, h)
-            w *= k; h *= k
-        }
-        func even(_ v: CGFloat) -> CGFloat { max(2, (v / 2).rounded() * 2) }
-        return CGSize(width: even(w), height: even(h))
+        VideoSize.output(points: points, scale: scale, shortSide: shortSide)
     }
 }
 

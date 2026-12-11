@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import KadrLogic
 
@@ -21,6 +22,37 @@ let taken: Set<String> = ["Kadr 1 (ред.).png", "Kadr 1 (ред. 2).png"]
 check(EditedName.url(for: u("Kadr 1.png"), exists: { taken.contains($0.lastPathComponent) }).lastPathComponent == "Kadr 1 (ред. 3).png",
       "a new edit of the original never overwrites an older edit")
 check(!EditedName.isEdited(u("Kadr (ред.) notes.png")), "marker only counts at the end of the name")
+
+// VideoSize
+let s1 = VideoSize.output(points: CGSize(width: 1000, height: 560), scale: 2, shortSide: 0)
+check(s1 == CGSize(width: 2000, height: 1120), "native size keeps the pixels")
+let s2 = VideoSize.output(points: CGSize(width: 1512, height: 982), scale: 2, shortSide: 1080)
+check(s2.height == 1080 && Int(s2.width) % 2 == 0, "1080p: short side 1080, even width (\(s2))")
+let s3 = VideoSize.output(points: CGSize(width: 301, height: 201), scale: 1, shortSide: 0)
+check(Int(s3.width) % 2 == 0 && Int(s3.height) % 2 == 0, "odd sizes become even (\(s3))")
+
+// RowSignature: stitching offsets for the scrolling capture
+func page(width: Int, height: Int, from top: Int) -> CGImage {
+    var bytes = [UInt8](repeating: 255, count: width * height * 4)
+    for r in 0..<height {
+        let row = r + top
+        for c in 0..<width {
+            var x = UInt32(truncatingIfNeeded: row &* 73_856_093 ^ (c / 6) &* 19_349_663)
+            x ^= x >> 13; x = x &* 1_274_126_177; x ^= x >> 16
+            let v = UInt8(x & 0xFF)
+            let o = (r * width + c) * 4
+            bytes[o] = v; bytes[o + 1] = v; bytes[o + 2] = v
+        }
+    }
+    let provider = CGDataProvider(data: Data(bytes) as CFData)!
+    return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+}
+let a = RowSignature(page(width: 300, height: 400, from: 0))!
+check(RowSignature.offset(from: a, to: RowSignature(page(width: 300, height: 400, from: 40))!) == 40, "scrolled 40 px down is found")
+check(RowSignature.offset(from: a, to: RowSignature(page(width: 300, height: 400, from: 0))!) == 0, "no scroll gives 0")
+check(RowSignature.offset(from: a, to: RowSignature(page(width: 300, height: 400, from: 5000))!) == nil, "unrelated frame is refused, not glued")
 
 print(failures == 0 ? "\nall checks passed" : "\n\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)

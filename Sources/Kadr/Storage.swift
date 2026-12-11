@@ -65,10 +65,6 @@ enum Storage {
         CGImageDestinationAddImage(dest, image, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw KadrError.writeFailed }
     }
-
-    static func pngData(_ image: CGImage) -> Data? {
-        NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-    }
 }
 
 /// Every write goes through one ordered queue. Image data is encoded *before* the pasteboard is

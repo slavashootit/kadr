@@ -226,13 +226,13 @@ private struct EditorRootView: View {
                         }
                         ColorPicker("", selection: $model.color, supportsOpacity: true).labelsHidden().frame(width: 28)
                     }
-
-                    Divider().frame(height: 22)
-
-                    widthControl
                 }
                 .padding(.vertical, 1)
             }
+
+            // Outside the scrolling strip, so the width is always visible whatever the window size.
+            Divider().frame(height: 22)
+            widthControl
 
             Button { showBackground.toggle() } label: {
                 Image(systemName: "photo.artframe")
@@ -270,7 +270,7 @@ private struct EditorRootView: View {
                 .frame(width: 24, height: 24)
             Slider(value: $model.strokeWidth, in: 1...24, step: 0.5) { editing in model.styleEditing = editing }
                 .controlSize(.small)
-                .frame(width: 120)
+                .frame(width: 96)
             Text("\(Int(model.strokeWidth.rounded()))")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)

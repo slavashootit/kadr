@@ -307,16 +307,33 @@ final class QuickAccess {
             let small = longest > 1400 ? img.scaled(by: 1400 / longest) ?? img : img
             return NSImage(cgImage: small, size: item.pointSize)
         }
-        if let url = item.fileURL {
-            if url.pathExtension.lowercased() == "gif", let g = NSImage(contentsOf: url) { return g }
-            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-            gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = CGSize(width: 600, height: 600)
-            if let cg = try? gen.copyCGImage(at: CMTime(seconds: 0.1, preferredTimescale: 600), actualTime: nil) {
-                return NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
-            }
+        if let url = item.fileURL, url.pathExtension.lowercased() == "gif", let g = NSImage(contentsOf: url) { return g }
+        // Videos start with a placeholder; the real frame arrives from `videoThumbnail` without blocking the UI.
+        return placeholder
+    }
+
+    static let placeholder: NSImage = {
+        let img = NSImage(size: NSSize(width: 320, height: 180))
+        img.lockFocus()
+        NSColor(white: 0.16, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 320, height: 180).fill()
+        if let film = NSImage(systemSymbolName: "film", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 34, weight: .regular)) {
+            let tinted = film.copy() as! NSImage
+            tinted.lockFocus(); NSColor(white: 0.55, alpha: 1).set(); NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop); tinted.unlockFocus()
+            tinted.draw(at: NSPoint(x: 160 - tinted.size.width / 2, y: 90 - tinted.size.height / 2), from: .zero, operation: .sourceOver, fraction: 1)
         }
-        return NSImage(systemSymbolName: "film", accessibilityDescription: nil) ?? NSImage()
+        img.unlockFocus()
+        return img
+    }()
+
+    /// First frame of a video, decoded off the main thread.
+    static func videoThumbnail(_ url: URL, maxSide: CGFloat = 600) async -> NSImage? {
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        gen.appliesPreferredTrackTransform = true
+        gen.maximumSize = CGSize(width: maxSide, height: maxSide)
+        guard let cg = try? await gen.image(at: CMTime(seconds: 0.1, preferredTimescale: 600)).image else { return nil }
+        return NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
     }
 }
 
@@ -341,7 +358,7 @@ enum Share {
 
 private struct QuickAccessView: View {
     @ObservedObject var item: CaptureItem
-    let thumb: NSImage
+    @Local var thumb: NSImage
     let onHover: (Bool) -> Void
     let act: (QuickAccess.Action) -> Void
     @Local private var hover = false
@@ -387,6 +404,10 @@ private struct QuickAccessView: View {
         }
         .onTapGesture(count: 2) {
             if item.kind == .image { act(.annotate) } else { act(item.fileURL?.pathExtension.lowercased() == "gif" ? .open : .editVideo) }
+        }
+        .task {
+            if item.kind == .video, let u = item.fileURL, u.pathExtension.lowercased() != "gif",
+               let t = await QuickAccess.videoThumbnail(u) { thumb = t }
         }
         .onDrag {
             if let url = item.kind == .image ? item.ensureFile() : item.fileURL, let p = NSItemProvider(contentsOf: url) {

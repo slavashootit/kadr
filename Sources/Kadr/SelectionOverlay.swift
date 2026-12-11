@@ -364,9 +364,11 @@ final class SelectionView: NSView {
         s.draw(at: CGPoint(x: r.minX + 8, y: r.minY + 4))
     }
 
+    /// At the top, just under the menu bar: at the bottom it sat on the Dock.
     private func drawHint(_ text: String) {
         guard NSMouseInRect(NSEvent.mouseLocation, shot.screen.frame, false) else { return }
-        drawPill(text, at: CGPoint(x: bounds.midX, y: bounds.height - 40), centered: true)
+        let menuBar = max(0, shot.screen.frame.maxY - shot.screen.visibleFrame.maxY)
+        drawPill(text, at: CGPoint(x: bounds.midX, y: menuBar + 28), centered: true)
     }
 }
 

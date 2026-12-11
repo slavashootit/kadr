@@ -195,11 +195,11 @@ final class VideoEditorWindowController: NSWindowController, NSWindowDelegate {
     init(url: URL, gif: Bool) {
         model = VideoEditorModel(url: url, gif: gif)
         let vis = NSScreen.withMouse.visibleFrame
-        let win = NSWindow(contentRect: CGRect(x: 0, y: 0, width: min(1000, vis.width * 0.9), height: min(720, vis.height * 0.9)),
+        let win = NSWindow(contentRect: CGRect(x: 0, y: 0, width: min(1040, vis.width * 0.9), height: min(720, vis.height * 0.9)),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         win.title = url.lastPathComponent
         win.isReleasedWhenClosed = false
-        win.minSize = NSSize(width: 720, height: 480)
+        win.minSize = NSSize(width: 900, height: 520)
         win.appearance = NSAppearance(named: .darkAqua)
         super.init(window: win)
         win.delegate = self
@@ -302,20 +302,20 @@ private struct VideoEditorView: View {
                 Divider()
 
                 HStack(spacing: 18) {
-                    LabeledContent("Формат") {
+                    labeled("Формат") {
                         Picker("", selection: $model.format) {
                             Text("MP4").tag(VideoEditorModel.Format.mp4)
                             Text("GIF").tag(VideoEditorModel.Format.gif)
                         }
                         .pickerStyle(.segmented).labelsHidden().frame(width: 110)
                     }
-                    LabeledContent(model.format == .gif ? "Ширина" : "Якість") {
+                    labeled(model.format == .gif ? "Ширина" : "Якість") {
                         Picker("", selection: $model.quality) {
                             ForEach(VideoEditorModel.Quality.allCases, id: \.self) { Text(model.qualityTitle($0)).tag($0) }
                         }
                         .pickerStyle(.segmented).labelsHidden().frame(width: 200)
                     }
-                    LabeledContent("Швидкість") {
+                    labeled("Швидкість") {
                         Picker("", selection: $model.speed) {
                             Text("0.5×").tag(0.5)
                             Text("1×").tag(1.0)
@@ -345,6 +345,14 @@ private struct VideoEditorView: View {
             }
             .padding(16)
             .background(Color(white: 0.15))
+        }
+    }
+
+    /// Label + control that never wraps the label letter by letter when space is tight.
+    private func labeled<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        HStack(spacing: 8) {
+            Text(title).lineLimit(1).fixedSize()
+            content()
         }
     }
 

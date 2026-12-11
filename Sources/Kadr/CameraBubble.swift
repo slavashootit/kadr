@@ -1,5 +1,5 @@
 import AppKit
-import AVFoundation
+@preconcurrency import AVFoundation
 
 /// Round webcam overlay. It is a normal on-screen window, so it ends up in the recording.
 @MainActor

@@ -33,8 +33,6 @@ enum TextIndex {
         return texts[url.path]?.contains(q) ?? false
     }
 
-    static func hasText(_ url: URL) -> Bool { !(texts[url.path] ?? "").isEmpty }
-
     /// Queues images that are not indexed yet.
     static func index(_ urls: [URL]) {
         let images = urls.filter { ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased()) && texts[$0.path] == nil }
