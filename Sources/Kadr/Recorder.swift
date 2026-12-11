@@ -615,53 +615,75 @@ final class Recorder: ObservableObject {
 private struct RecordingControls: View {
     @ObservedObject var recorder: Recorder
 
+    private let recInk = Color(red: 0x2a / 255, green: 0x07 / 255, blue: 0x05 / 255)
+
     var body: some View {
-        HStack(spacing: 10) {
-            Circle().fill(recorder.isPaused ? Color.orange : Color.red).frame(width: 10, height: 10)
-                .opacity(recorder.isRecording ? 1 : 0.4)
-            Text(recorder.isRecording ? recorder.elapsedString : "Відлік…")
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(recorder.isPaused ? Color.orange : Color.white)
-                .frame(width: 58, alignment: .leading)
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Circle().fill(recorder.isPaused ? Color.orange : Brand.record).frame(width: 8, height: 8)
+                    .opacity(recorder.isRecording ? 1 : 0.4)
+                Text(recorder.isRecording ? recorder.elapsedString : "Відлік…")
+                    .font(.system(size: 13, weight: .medium, design: .monospaced).monospacedDigit())
+                    .foregroundStyle(recorder.isPaused ? Color.orange : Surface.text)
+            }
+            .padding(.horizontal, 8)
+            .frame(minWidth: 74, alignment: .leading)
+
             if recorder.micAvailable {
                 MicWave(levels: recorder.micLevels, muted: !recorder.micOn, silent: recorder.micSilent)
                     .help(!recorder.micOn ? "Мікрофон вимкнено" : recorder.micSilent ? "Мікрофон не дає сигналу" : "Рівень мікрофона у записі")
-                roundButton(recorder.micOn ? "mic.fill" : "mic.slash.fill", tint: recorder.micOn ? .white : .red) {
-                    recorder.toggleMic()
-                }
-                .help(recorder.micOn ? "Вимкнути мікрофон" : "Увімкнути мікрофон")
+                labeled(recorder.micOn ? "mic.fill" : "mic.slash.fill", recorder.micOn ? "Мікрофон" : "Без мікрофона",
+                        tint: recorder.micOn ? Surface.icon : Brand.record) { recorder.toggleMic() }
+                    .help(recorder.micOn ? "Вимкнути мікрофон" : "Увімкнути мікрофон")
             }
-            roundButton(recorder.isPaused ? "play.fill" : "pause.fill", tint: .white) {
+            labeled(recorder.isPaused ? "play.fill" : "pause", recorder.isPaused ? "Продовжити" : "Пауза", tint: Surface.icon) {
                 Task { await recorder.togglePause() }
             }
             .disabled(!recorder.isRecording)
             .opacity(recorder.isRecording ? 1 : 0.4)
             .help(recorder.isPaused ? "Продовжити запис" : "Пауза")
+
             Button { Task { await recorder.stop() } } label: {
-                Label("Стоп", systemImage: "stop.fill").font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(Color.white))
-                    .foregroundStyle(.black)
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 2).fill(recInk).frame(width: 9, height: 9)
+                    Text("Зупинити").font(.system(size: 13, weight: .semibold))
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .foregroundStyle(recInk)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Brand.record))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
             Button { Task { await recorder.cancel() } } label: {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.8))
+                Text("Скасувати")
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 36)
+                    .foregroundStyle(Color(red: 0xae / 255, green: 0xb4 / 255, blue: 0xbb / 255))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Скасувати й видалити")
+            .help("Скасувати й видалити запис")
         }
-        .padding(.horizontal, 14)
-        .frame(height: 40)
+        .padding(8)
         .fixedSize()
-        .background(Capsule().fill(Color.black.opacity(0.85)))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Surface.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Surface.border, lineWidth: 1))
     }
 
-    private func roundButton(_ symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
+    private func labeled(_ symbol: String, _ title: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.white.opacity(0.14)))
-                .contentShape(Circle())
+            HStack(spacing: 7) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(tint)
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Surface.text)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 36)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Surface.button))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Surface.border, lineWidth: 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

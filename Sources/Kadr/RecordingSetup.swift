@@ -124,7 +124,22 @@ private struct RecordingSetupView: View {
     private let cams = CameraBubble.cameras
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
+            Button { onStart(gif) } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(Color(red: 0x2a / 255, green: 0x07 / 255, blue: 0x05 / 255)).frame(width: 9, height: 9)
+                    Text("Запис").font(.system(size: 13, weight: .semibold))
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .foregroundStyle(Color(red: 0x2a / 255, green: 0x07 / 255, blue: 0x05 / 255))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Brand.record))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.defaultAction)
+            .help(countdown > 0 ? "Почати через \(countdown) с (⏎)" : "Почати (⏎)")
+
             Picker("", selection: $gif) {
                 Text("Відео").tag(false)
                 Text("GIF").tag(true)
@@ -132,12 +147,22 @@ private struct RecordingSetupView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .frame(width: 104)
+            .help("Що записувати: відео чи анімований GIF")
 
-            divider
+            // Quality
+            chip("Якість", Self.resolutionName(gif ? 0 : resolution), symbol: "film", level: nil, warn: nil, disabled: false) {
+                Picker("Роздільність", selection: $resolution) {
+                    ForEach([0, 1080, 2160], id: \.self) { r in
+                        Text("\(Self.resolutionName(r)) · \(sizeText(r))").tag(r)
+                    }
+                }
+                .pickerStyle(.inline)
+                if gif { Divider(); Text("GIF пишеться в рідній роздільності") }
+            }
+            .help("Роздільність відео: рідна екрана, 1080p чи 4K")
 
-            // Microphone: tap toggles, menu picks the device.
-            chip(on: mic && !gif, symbol: mic && !gif ? "mic.fill" : "mic.slash", level: meter.mic,
-                 warn: mic ? meter.micError : nil, disabled: gif) {
+            chip("Мікрофон", mic && !gif ? "увімк." : "вимк.", symbol: mic && !gif ? "mic.fill" : "mic.slash",
+                 level: mic && !gif ? meter.mic : nil, warn: mic ? meter.micError : nil, disabled: gif) {
                 Toggle("Мікрофон", isOn: $mic)
                 Divider()
                 Picker("Пристрій", selection: $micID) {
@@ -148,13 +173,13 @@ private struct RecordingSetupView: View {
             }
             .help(gif ? "GIF без звуку" : "Мікрофон — смужка показує рівень")
 
-            chip(on: systemAudio && !gif, symbol: systemAudio && !gif ? "speaker.wave.2.fill" : "speaker.slash", level: meter.system,
-                 warn: systemAudio ? meter.systemError : nil, disabled: gif) {
+            chip("Звук Мака", systemAudio && !gif ? "увімк." : "вимк.", symbol: systemAudio && !gif ? "speaker.wave.2.fill" : "speaker.slash",
+                 level: systemAudio && !gif ? meter.system : nil, warn: systemAudio ? meter.systemError : nil, disabled: gif) {
                 Toggle("Системний звук", isOn: $systemAudio)
             }
             .help("Системний звук — смужка показує рівень")
 
-            chip(on: camera, symbol: camera ? "video.fill" : "video.slash", level: nil, warn: cameraError, disabled: false) {
+            chip("Камера", camera ? "увімк." : "вимк.", symbol: camera ? "video.fill" : "video.slash", level: nil, warn: cameraError, disabled: false) {
                 Toggle("Вебкамера", isOn: $camera)
                 Divider()
                 Picker("Камера", selection: $cameraID) {
@@ -165,7 +190,7 @@ private struct RecordingSetupView: View {
             }
             .help("Вебкамера: кружечок можна перетягнути, скрол — розмір")
 
-            Menu {
+            chip("Ще", nil, symbol: "gearshape", level: nil, warn: nil, disabled: false) {
                 Toggle("Показувати курсор", isOn: $cursor)
                 Toggle("Підсвічувати кліки", isOn: $clicks)
                 Toggle("Показувати клавіші", isOn: $keys)
@@ -187,68 +212,30 @@ private struct RecordingSetupView: View {
                     Text("Панель швидкого доступу").tag("panel")
                     Text("Відеоредактор").tag("editor")
                 }
-            } label: {
-                Image(systemName: "gearshape.fill").frame(width: 26, height: 26)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Курсор, кліки, клавіші, відлік, fps")
+            .help("Курсор, кліки, клавіші, відлік, fps, що робити після запису")
 
-            Menu {
-                Picker("Роздільність", selection: $resolution) {
-                    ForEach([0, 1080, 2160], id: \.self) { r in
-                        Text("\(Self.resolutionName(r)) · \(sizeText(r))").tag(r)
-                    }
-                }
-                .pickerStyle(.inline)
-                if gif { Divider(); Text("GIF пишеться в рідній роздільності") }
-            } label: {
-                VStack(spacing: 0) {
-                    Text(Self.resolutionName(gif ? 0 : resolution))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(sizeText(gif ? 0 : resolution))
-                        .font(.system(size: 9, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Роздільність відео: рідна екрана, 1080p чи 4K")
-
-            divider
+            Text(sizeText(gif ? 0 : resolution).replacingOccurrences(of: "×", with: " × "))
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Surface.muted)
+                .padding(.leading, 4)
 
             Button { onCancel() } label: {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 24, height: 24)
+                Text("Скасувати")
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 36)
+                    .foregroundStyle(Color(red: 0xae / 255, green: 0xb4 / 255, blue: 0xbb / 255))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
             .keyboardShortcut(.cancelAction)
             .help("Скасувати (Esc)")
-
-            Button { onStart(gif) } label: {
-                HStack(spacing: 5) {
-                    Circle().fill(Color.white).frame(width: 8, height: 8)
-                    Text(countdown > 0 ? "Запис · \(countdown)с" : "Запис").font(.system(size: 12, weight: .semibold))
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background(Capsule().fill(Color.red))
-                .foregroundStyle(.white)
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.defaultAction)
-            .help("Почати (⏎)")
         }
-        .padding(.horizontal, 10)
-        .frame(height: 44)
-        .background(Capsule().fill(.ultraThickMaterial))
-        .overlay(Capsule().stroke(Color.white.opacity(0.12)))
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Surface.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Surface.border, lineWidth: 1))
+        .tint(Brand.key)
         .fixedSize()
         .onChange(of: gif) { onAudioChange(gif) }
         .onChange(of: mic) { onAudioChange(gif) }
@@ -271,32 +258,38 @@ private struct RecordingSetupView: View {
         return "\(Int(s.width))×\(Int(s.height))"
     }
 
-    private var divider: some View {
-        Rectangle().fill(Color.white.opacity(0.15)).frame(width: 1, height: 22)
-    }
-
-    /// Icon button with a dropdown menu and an optional mini level meter underneath.
-    private func chip<M: View>(on: Bool, symbol: String, level: Float?, warn: String?, disabled: Bool,
+    /// A menu that says what it is, what it is set to, and that it opens (chevron).
+    private func chip<M: View>(_ title: String, _ value: String?, symbol: String, level: Float?, warn: String?, disabled: Bool,
                                @ViewBuilder menu: () -> M) -> some View {
-        VStack(spacing: 2) {
-            Menu {
-                menu()
-                if let warn { Divider(); Text(warn) }
-            } label: {
+        Menu {
+            menu()
+            if let warn { Divider(); Text(warn) }
+        } label: {
+            HStack(spacing: 7) {
                 Image(systemName: warn != nil ? "exclamationmark.triangle.fill" : symbol)
-                    .foregroundStyle(warn != nil ? Color.orange : (on ? Color.primary : Color.secondary))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(warn != nil ? Color.orange : Surface.icon)
+                    .frame(width: 15)
+                Text(title).foregroundStyle(Surface.muted)
+                if let value { Text(value).foregroundStyle(Surface.text) }
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Surface.muted)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            if let level, on {
-                LevelBar(level: level).frame(width: 22, height: 3)
-            } else {
-                Color.clear.frame(width: 22, height: 3)
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 36)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Surface.button))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Surface.border, lineWidth: 1))
+            .overlay(alignment: .bottom) {
+                if let level {
+                    LevelBar(level: level).frame(height: 3).padding(.horizontal, 10).padding(.bottom, 3)
+                }
             }
+            .contentShape(Rectangle())
         }
-        .frame(width: 36, height: 32)
-        .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color.white.opacity(0.12) : Color.clear))
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .opacity(disabled ? 0.45 : 1)
         .disabled(disabled)
     }
 }
