@@ -1,4 +1,5 @@
 import AppKit
+import KadrLogic
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -88,8 +89,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         case .done:
             guard let img = model.render() else { return }
             Clipboard.copy(img, scale: model.scale)
-            if save(quiet: true) != nil { HUD.show("Збережено й скопійовано") }
-            model.dirty = false
+            // A failed save keeps the window open: the edit lives only in the clipboard otherwise.
+            guard save(quiet: true) != nil else { return }
+            HUD.show("Збережено й скопійовано")
             window?.close()
         }
     }
@@ -98,10 +100,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     private func save(quiet: Bool = false) -> URL? {
         guard let img = model.render() else { return nil }
         let item = model.item
-        let folder = Storage.folder().path
         let url: URL
-        if let u = item.fileURL, u.path.hasPrefix(folder) || !u.path.hasPrefix(Storage.tempDir.path) {
-            url = u   // overwrite the capture / opened file
+        if let u = item.fileURL, !u.path.hasPrefix(Storage.tempDir.path) {
+            // The original stays untouched: the edit goes next to it as "… (ред.)" and later saves update that copy.
+            url = EditedName.url(for: u)
         } else {
             url = Storage.newURL(ext: Storage.imageExt)
         }
