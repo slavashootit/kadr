@@ -4,251 +4,276 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kadr — безкоштовний скріншотер і запис екрана для Mac</title>
-<meta name="description" content="Kadr — безкоштовна альтернатива CleanShot X для macOS: знімки області, вікна й скролінгу, запис відео та GIF, редактор, OCR, закріплення знімків. Без підписок і хмари.">
+<meta name="description" content="Kadr — безкоштовна альтернатива CleanShot X для macOS: знімки області, вікна й скролінгу, запис відео та GIF, редактор з розмиттям пошти й телефонів, лінійка, OCR. Без підписок і хмари.">
 <meta property="og:title" content="Kadr — скріншоти й запис екрана для Mac">
 <meta property="og:description" content="Безкоштовна альтернатива CleanShot X. Відкритий код, без підписок.">
-<meta name="theme-color" content="#0b0d14">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%235b4cf5'/%3E%3Cpath d='M16 26V16h10M38 16h10v10M48 38v10H38M26 48H16V38' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='white'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0c0d0f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f7f9" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
+  /* Kadr palette (Sources/Kadr/Brand.swift): key #4db8ff · light #bfe6ff · deep #1a8be0 · ink #04233a; red = recording only */
   :root {
-    --bg: #f6f7fb; --surface: #ffffff; --text: #14161f; --muted: #5d6477; --line: #e3e6ef;
-    --accent: #5b4cf5; --accent2: #1a9efa; --key: #eef0f7; --code: #14161f; --codetext: #e8eaf4;
+    --bg: #0c0d0f; --surface: #15171a; --line: #2a2d33;
+    --text: #eceef0; --muted: #969ca4; --link: #4db8ff;
+    --key: #4db8ff; --deep: #1a8be0; --ink: #04233a; --rec: #ff5a52;
+    --kbd: #22252a; --code: #08090b; --codetext: #e6e9ee;
+    --glow: rgba(77, 184, 255, .16);
   }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0b0d14; --surface: #141722; --text: #eceef7; --muted: #9aa1b8; --line: #252a3a;
-      --key: #1d2133; --code: #0a0c12; --codetext: #e8eaf4;
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f7f9; --surface: #ffffff; --line: #dfe3e8;
+      --text: #121417; --muted: #59616b; --link: #0f6db8;
+      --kbd: #eef1f4; --glow: rgba(77, 184, 255, .22);
     }
   }
-  :root[data-theme="dark"] {
-    --bg: #0b0d14; --surface: #141722; --text: #eceef7; --muted: #9aa1b8; --line: #252a3a;
-    --key: #1d2133; --code: #0a0c12; --codetext: #e8eaf4;
-  }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  a { color: var(--accent); text-decoration: none; }
+  a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--key); outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
   .wrap { width: min(1080px, 100% - 32px); margin-inline: auto; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .skip { position: absolute; left: -9999px; }
+  .skip:focus { left: 16px; top: 12px; z-index: 20; background: var(--surface); padding: 8px 14px; border-radius: 8px; }
 
-  nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line); }
+  nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); background: color-mix(in srgb, var(--bg) 84%, transparent); border-bottom: 1px solid var(--line); }
   nav .wrap { display: flex; align-items: center; gap: 22px; height: 58px; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); font-size: 18px; }
-  .logo svg { width: 28px; height: 28px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); font-size: 18px; }
+  .logo:hover { text-decoration: none; }
+  .logo img { width: 30px; height: 30px; display: block; }
   nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
   nav .links a { color: var(--muted); }
   nav .links a:hover { color: var(--text); text-decoration: none; }
-  @media (max-width: 640px) { nav .links a:not(.gh) { display: none; } }
+  @media (max-width: 720px) { nav .links a:not(.gh) { display: none; } }
 
-  .hero { padding: 76px 0 40px; text-align: center; }
-  .pill { display: inline-block; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; }
-  h1 { font-size: clamp(34px, 6vw, 62px); line-height: 1.06; letter-spacing: -0.03em; margin: 20px auto 16px; max-width: 14ch; }
-  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { font-size: 19px; color: var(--muted); max-width: 640px; margin: 0 auto 30px; }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-  .btn:hover { text-decoration: none; border-color: var(--accent); }
-  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; box-shadow: 0 8px 26px rgba(91, 76, 245, .35); }
+  .hero { padding: 72px 0 32px; text-align: center; position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; left: 50%; top: -260px; width: 900px; height: 620px; transform: translateX(-50%); background: radial-gradient(closest-side, var(--glow), transparent); pointer-events: none; }
+  .hero .wrap { position: relative; }
+  .appicon { width: 92px; height: 92px; display: block; margin: 0 auto 18px; filter: drop-shadow(0 14px 30px rgba(0, 0, 0, .35)); }
+  .pill { display: inline-block; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1.06; letter-spacing: -0.03em; font-weight: 700; margin: 18px auto 16px; max-width: 15ch; }
+  h1 em { font-style: normal; color: var(--key); }
+  @media (prefers-color-scheme: light) { h1 em { color: var(--deep); } }
+  .lead { font-size: 19px; color: var(--muted); max-width: 620px; margin: 0 auto 30px; }
+  .cta { display: flex; gap: 18px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; min-height: 48px; border-radius: 12px; font-weight: 600; font-size: 16px; background: var(--key); color: var(--ink); box-shadow: 0 10px 30px rgba(77, 184, 255, .28); }
+  .btn:hover { text-decoration: none; background: #6cc5ff; }
+  .btn svg { width: 18px; height: 18px; }
+  .quiet { font-weight: 600; font-size: 15px; }
   .note { color: var(--muted); font-size: 14px; margin-top: 14px; }
 
-  .install { margin: 34px auto 0; max-width: 760px; text-align: left; }
-  .code { position: relative; background: var(--code); color: var(--codetext); border-radius: 12px; padding: 16px 92px 16px 18px; font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto; white-space: nowrap; }
-  .code button { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 1px solid #343a52; background: #1d2133; color: #cfd3e6; border-radius: 8px; padding: 6px 12px; font: 13px -apple-system, system-ui, sans-serif; cursor: pointer; }
-  .code button:hover { background: #262b42; }
+  .install { margin: 30px auto 0; max-width: 720px; text-align: left; }
+  .code { display: flex; align-items: center; gap: 10px; background: var(--code); color: var(--codetext); border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 8px 18px; font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+  .code span { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 7px 0; scrollbar-width: thin; }
+  .code button { flex: none; min-height: 34px; border: 1px solid #2f343b; background: #1b1e23; color: #d5d9df; border-radius: 8px; padding: 6px 12px; font: 500 13px -apple-system, system-ui, sans-serif; cursor: pointer; }
+  .code button:hover { background: #24282e; }
   .cap { color: var(--muted); font-size: 13px; margin: 0 0 8px 2px; }
 
-  /* ---------- illustrative UI mockups (pure CSS/SVG, no screenshots) ---------- */
-  .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(20, 22, 60, .30); background: linear-gradient(135deg, #2b2a7a 0%, #1b66b4 55%, #3ec6c0 100%); color: #fff; text-align: left; }
-  .stage .menubar { position: absolute; inset: 0 0 auto 0; height: 4.2%; min-height: 16px; background: rgba(15,17,30,.55); backdrop-filter: blur(8px); display: flex; align-items: center; gap: 14px; padding: 0 14px; font-size: clamp(8px, 1.15vw, 12px); }
-  .stage .menubar b { font-weight: 700; }
-  .stage .menubar .sp { margin-left: auto; }
-  .stage .menubar .kdr { display: inline-flex; width: 1.5em; height: 1.5em; border-radius: 4px; background: rgba(255,255,255,.22); align-items: center; justify-content: center; }
-  .win { position: absolute; border-radius: 10px; overflow: hidden; background: #f4f5fa; box-shadow: 0 18px 50px rgba(0,0,0,.45); color: #14161f; }
-  .win .tb { height: 22px; background: #e9ebf3; display: flex; align-items: center; gap: 6px; padding: 0 9px; font-size: 10px; color: #6a7186; }
+  /* ---------- illustrative desktop (CSS/SVG) with real Kadr screenshots on top ---------- */
+  .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, .35); background: radial-gradient(120% 90% at 70% 10%, #1d4f7a 0%, #12273b 45%, #0b0f15 100%); color: #fff; text-align: left; }
+  .hero .stage { margin: 54px auto 0; max-width: 920px; }
+  .stage .menubar { position: absolute; inset: 0 0 auto 0; height: 4.2%; min-height: 16px; background: rgba(10, 12, 16, .55); backdrop-filter: blur(8px); display: flex; align-items: center; gap: 14px; padding: 0 14px; font-size: clamp(8px, 1.15vw, 12px); }
+  .stage .menubar b { font-weight: 600; }
+  .stage .menubar .sp { margin-left: auto; display: inline-flex; align-items: center; gap: .6em; }
+  .stage .menubar .glyph { width: 1.45em; height: 1.45em; display: block; }
+  .win { position: absolute; border-radius: 10px; overflow: hidden; background: #f4f5fa; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); color: #14161f; }
+  .win .tb { height: 22px; background: #e9ebf0; display: flex; align-items: center; gap: 6px; padding: 0 9px; font-size: 10px; color: #6a7186; }
   .win .tb i { width: 9px; height: 9px; border-radius: 50%; background: #ff5f57; display: block; }
   .win .tb i:nth-child(2) { background: #febc2e; } .win .tb i:nth-child(3) { background: #28c840; }
-  .win .tb span { margin: 0 auto; transform: translateX(-18px); }
+  .win .tb span { margin: 0 auto; transform: translateX(-18px); white-space: nowrap; }
   .win svg.dash { display: block; width: 100%; height: auto; }
-  .dim { position: absolute; inset: 0; background: rgba(0,0,0,.34); }
-  .selbox { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 100vmax rgba(0,0,0,.34); }
-    .tagp { position: absolute; background: rgba(0,0,0,.76); color: #fff; font: 600 clamp(8px, 1.1vw, 12px) ui-monospace, Menlo, monospace; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
-  .loupe { position: absolute; width: 17%; aspect-ratio: 1; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.85); box-shadow: 0 8px 26px rgba(0,0,0,.5); overflow: hidden;
+  .selbox { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .38); }
+  .selbox i { position: absolute; width: 9px; height: 9px; background: #fff; border-radius: 2px; }
+  .tagp { position: absolute; background: rgba(0, 0, 0, .78); color: #fff; font: 600 clamp(8px, 1.1vw, 12px) ui-monospace, Menlo, monospace; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .loupe { position: absolute; width: 15%; aspect-ratio: 1; border-radius: 12px; border: 1.5px solid rgba(255, 255, 255, .85); box-shadow: 0 8px 26px rgba(0, 0, 0, .5); overflow: hidden;
     background:
-      linear-gradient(90deg, rgba(255,255,255,.14) 1px, transparent 1px) 0 0 / 12.5% 100%,
-      linear-gradient(0deg, rgba(255,255,255,.14) 1px, transparent 1px) 0 0 / 100% 12.5%,
-      linear-gradient(90deg, #f4f5fa 0 38%, #5b4cf5 38% 62%, #f4f5fa 62%); }
-  .loupe::after { content: ""; position: absolute; left: 43.75%; top: 43.75%; width: 12.5%; height: 12.5%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+      linear-gradient(90deg, rgba(255, 255, 255, .14) 1px, transparent 1px) 0 0 / 12.5% 100%,
+      linear-gradient(0deg, rgba(255, 255, 255, .14) 1px, transparent 1px) 0 0 / 100% 12.5%,
+      linear-gradient(90deg, #f4f5fa 0 38%, #1a8be0 38% 62%, #f4f5fa 62%); }
+  .loupe::after { content: ""; position: absolute; left: 43.75%; top: 43.75%; width: 12.5%; height: 12.5%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
   .cursor { position: absolute; width: 14px; height: 14px; }
-  .qa { position: absolute; left: 2.2%; bottom: 3.4%; width: 22%; border-radius: 10px; overflow: hidden; box-shadow: 0 10px 34px rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.3); background: #f4f5fa; }
-  .qa svg { display: block; width: 100%; height: auto; }
-  .qa .ov { position: absolute; inset: 0; background: rgba(24,26,38,.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
-  .qa .ov b { background: rgba(255,255,255,.22); border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: 99px; font-size: clamp(8px, 1vw, 11px); padding: 4px 16px; font-weight: 600; }
-  .qa { overflow: visible; z-index: 3; }
-  .qa > svg, .qa .ov { border-radius: 9px; }
-  .qa::before, .qa::after { content: ""; position: absolute; left: 4%; right: 4%; top: -7px; height: 12px; border-radius: 9px 9px 0 0; background: #dfe2ec; border: 1px solid rgba(255,255,255,.3); border-bottom: 0; z-index: -1; }
-  .qa::after { left: 8%; right: 8%; top: -13px; background: #c9cddb; z-index: -2; }
-  .qa .cnt { position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(40,42,56,.82); color: #fff; border-radius: 99px; font: 600 clamp(8px, 1vw, 11px) ui-sans-serif, system-ui; padding: 2px 8px; }
-  /* status menu and history mock-ups */
-  .duo { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 22px; align-items: start; }
-  @media (max-width: 760px) { .duo { grid-template-columns: 1fr; } }
-  .kmenu { background: rgba(38,40,52,.96); color: #eceef7; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; padding: 6px; font: 500 13px/1.2 ui-sans-serif, system-ui, -apple-system; box-shadow: 0 16px 44px rgba(0,0,0,.45); }
-  .kmenu .mi { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 7px; }
-  .kmenu .mi.on { background: var(--accent); }
-  .kmenu .mi svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  .kmenu .mi kbd { margin-left: auto; background: none; border: 0; color: rgba(236,238,247,.5); font: inherit; padding: 0; }
-  .kmenu hr { border: 0; border-top: 1px solid rgba(255,255,255,.12); margin: 5px 9px; }
-  .kmenu .hd { padding: 5px 9px 2px; font-size: 11px; font-weight: 600; color: rgba(236,238,247,.5); }
-  .kmenu .strip { display: flex; gap: 7px; padding: 6px 9px 8px; }
-  .kmenu .strip span { width: 44px; height: 44px; border-radius: 7px; overflow: hidden; background: #f4f5fa; border: 1px solid rgba(255,255,255,.16); flex: none; }
-  .kmenu .strip span:first-child { outline: 2px solid var(--accent2); outline-offset: 1px; }
-  .kmenu .strip svg { width: 100%; height: 100%; display: block; }
-  .khist { background: #1f212b; color: #eceef7; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; overflow: hidden; font: 500 12px/1.2 ui-sans-serif, system-ui, -apple-system; box-shadow: 0 16px 44px rgba(0,0,0,.45); }
-  .khist .title { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: #2a2c38; font-weight: 600; }
-  .khist .title i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; } .khist .title i:nth-child(2) { background: #febc2e; } .khist .title i:nth-child(3) { background: #28c840; }
-  .khist .title span { margin: 0 auto; padding-right: 42px; }
-  .khist .bar { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.08); flex-wrap: wrap; }
-  .khist .seg { display: flex; background: rgba(255,255,255,.08); border-radius: 7px; padding: 2px; }
-  .khist .seg b { padding: 4px 11px; border-radius: 5px; font-weight: 500; } .khist .seg b.on { background: rgba(255,255,255,.2); }
-  .khist .find { flex: 1; min-width: 130px; background: rgba(255,255,255,.07); border-radius: 7px; padding: 5px 9px; color: #fff; }
-  .khist .find em { font-style: normal; color: rgba(236,238,247,.45); margin-right: 5px; }
-  .khist .day { padding: 11px 12px 4px; font-weight: 600; } .khist .day small { color: rgba(236,238,247,.5); font-weight: 500; margin-left: 4px; }
-  .khist .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 4px 12px 12px; }
-  .khist .cells div { color: rgba(236,238,247,.55); font-variant-numeric: tabular-nums; }
-  .khist .cells span { display: block; aspect-ratio: 16/10; border-radius: 7px; overflow: hidden; background: #f4f5fa; margin-bottom: 4px; }
-  .khist .cells span.hit { outline: 2px solid var(--accent2); outline-offset: 1px; }
-  .khist .cells svg { width: 100%; height: 100%; display: block; }
-  @media (max-width: 640px) { .stage .menubar span:not(.kdr):not(:first-child) { display: none; } .qa { display: none; } .toolbar .mono, .toolbar .chip.off, .toolbar .dv:last-of-type { display: none; } .tabs button { padding: 8px 13px; } }
+  .shotimg { position: absolute; display: block; height: auto; border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); }
 
-  .hero .stage { margin: 54px auto 0; max-width: 900px; }
+  /* Kadr's own dark strips (Surface colours in QuickAccess.swift) */
+  .kbar { position: absolute; display: flex; align-items: center; gap: 5px; padding: 5px; border-radius: 12px; background: #1b1d21; border: 1px solid #2a2d33; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); font: 500 clamp(7px, 1.05vw, 12.5px)/1 -apple-system, system-ui, sans-serif; color: #eceef0; white-space: nowrap; }
+  .kbar b { font-weight: 500; padding: .65em .95em; border-radius: 8px; background: #22252a; border: 1px solid #2a2d33; display: inline-flex; align-items: center; gap: .55em; }
+  .kbar b.on { background: #4db8ff; border-color: transparent; color: #04233a; }
+  .kbar b small { font: 400 .85em ui-monospace, Menlo, monospace; color: #8b929a; }
+  .kbar b.on small { color: rgba(4, 35, 58, .66); }
+  .kbar em { font-style: normal; color: #8b929a; padding: 0 .5em; font-size: .92em; }
+  .kbar svg { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+  section { padding: 76px 0 8px; }
+  h2 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -0.02em; line-height: 1.12; font-weight: 700; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 32px; max-width: 640px; font-size: 17px; }
+
+  /* what's new */
+  .news { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+  .new { background: var(--surface); border-radius: 16px; padding: 22px 22px 20px; }
+  .new h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .new h3 svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--key); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  @media (prefers-color-scheme: light) { .new h3 svg { stroke: var(--deep); } }
+  .new p { margin: 0; color: var(--muted); font-size: 15px; }
+  .also { margin: 26px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px 28px; }
+  .also li { color: var(--muted); font-size: 15px; padding-left: 18px; position: relative; }
+  .also li::before { content: ""; position: absolute; left: 0; top: .62em; width: 7px; height: 7px; border-radius: 2px; background: var(--key); }
+  .also b { color: var(--text); font-weight: 600; }
+
+  /* screens */
   .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
-  .tabs button { font: 600 14px -apple-system, system-ui, sans-serif; padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
-  .tabs button[aria-selected="true"] { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+  .tabs button { font: 600 14px -apple-system, system-ui, sans-serif; min-height: 40px; padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-color: transparent; background: var(--key); }
   .panel[hidden] { display: none; }
+  .dark { background: #0e0f12; border: 1px solid #22252a; border-radius: 18px; padding: clamp(14px, 3vw, 34px); display: grid; gap: 22px; justify-items: center; color: #eceef0; overflow: hidden; }
+  .dark img { display: block; max-width: 100%; height: auto; }
+  .dark .lbl { justify-self: start; font-size: 13px; color: #8b929a; margin: 0 0 -12px; }
+  .scroller { width: 100%; overflow-x: auto; }
+  .scroller img { max-width: none; width: 1113px; }
   .caption { color: var(--muted); font-size: 15px; margin: 14px 0 0; max-width: 720px; }
-  .fine { color: var(--muted); font-size: 12px; margin-top: 18px; opacity: .8; }
+  .fine { color: var(--muted); font-size: 13px; margin-top: 18px; }
 
   /* editor mockup */
-  .appwin { background: #1e2030; border-radius: 12px; overflow: hidden; border: 1px solid #2c3046; box-shadow: 0 30px 80px rgba(20,22,60,.35); color: #e8eaf4; text-align: left; }
-  .appwin .title { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 12px; background: #262a3d; font-size: 12px; color: #a9b0c8; }
-  .appwin .title i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; display: block; }
+  .appwin { width: 100%; background: #1e1f22; border-radius: 12px; overflow: hidden; border: 1px solid #2c2f35; color: #e6e8ec; text-align: left; }
+  .appwin .title { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 12px; background: #2a2b2e; font-size: 12px; color: #a6abb3; }
+  .appwin .title i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; display: block; flex: none; }
   .appwin .title i:nth-child(2) { background: #febc2e; } .appwin .title i:nth-child(3) { background: #28c840; }
-  .appwin .title span { margin: 0 auto; transform: translateX(-24px); }
-  .tool { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 9px 12px; background: #2b3047; border-bottom: 1px solid #1a1c2a; }
-  .tool .t { width: 28px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: #cfd4ea; }
-  .tool .t.on { background: #0a84ff; color: #fff; }
+  .appwin .title span { margin: 0 auto; transform: translateX(-24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tool { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 9px 12px; background: #26272a; border-bottom: 1px solid #18191b; }
+  .tool .t { width: 28px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: #cfd4d9; }
+  .tool .t.on { box-shadow: inset 0 0 0 1.5px #4db8ff; color: #4db8ff; background: rgba(77, 184, 255, .12); }
   .tool .t svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .tool .sep { width: 1px; height: 20px; background: #444b68; margin: 0 6px; }
-  .tool .c { width: 15px; height: 15px; border-radius: 50%; margin: 0 2px; border: 1.5px solid rgba(255,255,255,.3); }
+  .tool .sep { width: 1px; height: 20px; background: #3a3d43; margin: 0 6px; }
+  .tool .c { width: 15px; height: 15px; border-radius: 50%; margin: 0 2px; border: 1.5px solid rgba(255, 255, 255, .25); }
   .tool .c.on { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
-  .tool .seg { display: flex; background: #1a1d2d; border-radius: 7px; padding: 2px; font-size: 11px; }
-  .tool .seg span { padding: 3px 9px; border-radius: 5px; color: #9aa1b8; }
-  .tool .seg .on { background: #3c4363; color: #fff; }
-  .tool .btns { margin-left: auto; display: flex; gap: 6px; font-size: 12px; }
-  .tool .btns span { padding: 5px 12px; border-radius: 6px; background: #3c4363; }
-  .tool .btns .go { background: #0a84ff; font-weight: 600; }
-  .canvas { background: #20233a; padding: 22px; display: grid; place-items: center; }
-  .shot { position: relative; width: min(100%, 700px); border-radius: 6px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.5); background: #f4f5fa; }
+  .tool .hide { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 7px; background: #33353a; font-size: 12px; }
+  .tool .hide svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+  .canvas { background: #1a1b1d; padding: 22px; display: grid; place-items: center; }
+  .shot { position: relative; width: min(100%, 700px); border-radius: 6px; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); background: #f4f5fa; }
   .shot svg.dash { display: block; width: 100%; height: auto; }
   .anno { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .blur { position: absolute; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); background: rgba(255,255,255,.35); border-radius: 3px; }
-  .status { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; background: #2b3047; font-size: 11px; color: #8e95b0; border-top: 1px solid #1a1c2a; }
-
-  /* recording mockup */
-  .toolbar { position: absolute; display: flex; align-items: center; gap: 4px; background: rgba(34,37,54,.92); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.14); border-radius: 99px; padding: 5px 8px; box-shadow: 0 10px 34px rgba(0,0,0,.5); font-size: clamp(8px, 1.1vw, 12px); color: #eceef7; white-space: nowrap; }
-  .toolbar .seg { display: flex; background: rgba(255,255,255,.1); border-radius: 99px; padding: 2px; }
-  .toolbar .seg span { padding: 3px 10px; border-radius: 99px; color: #aab0c8; }
-  .toolbar .seg .on { background: #fff; color: #111; font-weight: 600; }
-  .toolbar .dv { width: 1px; height: 20px; background: rgba(255,255,255,.18); margin: 0 4px; }
-  .toolbar .chip { width: 2.9em; height: 2.7em; border-radius: 8px; background: rgba(255,255,255,.1); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
-  .toolbar .chip.off { background: transparent; color: #8a91aa; }
-  .toolbar .chip svg { width: 1.25em; height: 1.25em; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .lvl { display: flex; align-items: flex-end; gap: 1.5px; height: 6px; }
-  .lvl i { display: block; width: 3px; border-radius: 1px; background: #3ddc84; height: 100%; transform-origin: bottom; animation: lv .9s ease-in-out infinite alternate; }
-  .lvl i:nth-child(n+5) { background: #f5c542; } .lvl i:nth-child(n+7) { background: #ef4444; }
-  .lvl i:nth-child(1) { animation-delay: -.1s; } .lvl i:nth-child(2) { animation-delay: -.4s; } .lvl i:nth-child(3) { animation-delay: -.2s; } .lvl i:nth-child(4) { animation-delay: -.6s; }
-  .lvl i:nth-child(5) { animation-delay: -.3s; } .lvl i:nth-child(6) { animation-delay: -.7s; } .lvl i:nth-child(7) { animation-delay: -.5s; } .lvl i:nth-child(8) { animation-delay: -.8s; }
-  .lvl.sys i { animation-duration: 1.3s; }
-  @keyframes lv { from { transform: scaleY(.25); opacity: .55; } to { transform: scaleY(1); opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .lvl i { animation: none; transform: scaleY(.6); } }
-  .toolbar .rbtn { display: inline-flex; align-items: center; gap: 6px; padding: .45em 1.1em; background: #ef4444; border-radius: 99px; font-weight: 700; color: #fff; }
-  .toolbar .rbtn::before { content: ""; width: .7em; height: .7em; border-radius: 50%; background: #fff; }
-  .rframe { position: absolute; border: 2px dashed #ef4444; }
-  .cam { position: absolute; width: 17%; aspect-ratio: 1; border-radius: 50%; border: 3px solid rgba(255,255,255,.95); box-shadow: 0 10px 30px rgba(0,0,0,.5); overflow: hidden; background: linear-gradient(160deg, #f6cfa6, #d99a6c); }
-  .cam::before { content: ""; position: absolute; left: 33%; top: 22%; width: 34%; height: 40%; border-radius: 50%; background: #e9b48c; box-shadow: inset 0 -6px 0 rgba(0,0,0,.05); }
-  .cam::after { content: ""; position: absolute; left: 14%; top: 66%; width: 72%; height: 60%; border-radius: 50% 50% 0 0; background: #3b4a78; }
-  .badge { position: absolute; display: flex; align-items: center; gap: 7px; background: rgba(15,17,26,.88); border-radius: 99px; padding: 5px 11px 5px 9px; font: 600 clamp(9px, 1.15vw, 13px) ui-monospace, Menlo, monospace; color: #fff; }
-  .badge::before { content: ""; width: .7em; height: .7em; border-radius: 50%; background: #ef4444; animation: bl 1s infinite alternate; }
-  @keyframes bl { to { opacity: .25; } }
+  .blur { position: absolute; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); background: rgba(255, 255, 255, .35); border-radius: 3px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 12px; background: #26272a; border-top: 1px solid #18191b; }
+  .foot small { font-size: 11px; color: #8b929a; line-height: 1.5; }
+  .foot small b { display: block; color: #c4c8ce; font-weight: 500; }
+  .foot .btns { display: flex; gap: 8px; font-size: 12.5px; }
+  .foot .btns span { padding: 6px 14px; border-radius: 7px; background: #3a3c41; }
+  .foot .btns .go { background: #4db8ff; color: #04233a; font-weight: 600; }
 
   /* video editor mockup */
-  .vwrap { display: grid; background: #15172a; }
+  .vwrap { display: grid; background: #15161a; }
   .vplayer { position: relative; background: #000; padding: 14px; display: grid; place-items: center; }
   .vplayer .shot { width: min(100%, 560px); }
-  .play { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+  .play { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(0, 0, 0, .55); display: grid; place-items: center; }
   .play::after { content: ""; border-left: 16px solid #fff; border-top: 10px solid transparent; border-bottom: 10px solid transparent; margin-left: 4px; }
-  .vctrl { padding: 14px 16px 16px; background: #23263c; display: grid; gap: 12px; font-size: 12px; }
+  .vctrl { padding: 14px 16px 16px; background: #222327; display: grid; gap: 12px; font-size: 12px; }
   .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .tl { position: relative; flex: 1; min-width: 220px; height: 52px; border-radius: 6px; overflow: hidden; display: flex; }
+  .tl { position: relative; flex: 1; min-width: 180px; height: 52px; border-radius: 6px; overflow: hidden; display: flex; }
   .tl .f { flex: 1; }
-  .tl .out { position: absolute; top: 0; bottom: 0; background: rgba(0,0,0,.62); }
-  .tl .sel { position: absolute; top: 0; bottom: 0; border: 3px solid #ffd60a; border-radius: 6px; }
-  .tl .h { position: absolute; top: 0; bottom: 0; width: 11px; background: #ffd60a; display: grid; place-items: center; color: #000; font-size: 11px; font-weight: 800; }
-  .tl .ph { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,.6); }
+  .tl .out { position: absolute; top: 0; bottom: 0; background: rgba(0, 0, 0, .62); }
+  .tl .sel { position: absolute; top: 0; bottom: 0; border: 3px solid #4db8ff; border-radius: 6px; }
+  .tl .h { position: absolute; top: 0; bottom: 0; width: 11px; background: #4db8ff; display: grid; place-items: center; color: #04233a; font-size: 11px; font-weight: 800; }
+  .tl .ph { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; box-shadow: 0 0 4px rgba(0, 0, 0, .6); }
   .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }
-  .opt { display: flex; align-items: center; gap: 7px; color: #9aa1b8; }
-  .opt .seg { display: flex; background: #1a1d2d; border-radius: 7px; padding: 2px; }
-  .opt .seg span { padding: 3px 10px; border-radius: 5px; color: #9aa1b8; }
-  .opt .seg .on { background: #3c4363; color: #fff; }
-  .vbtn { padding: 6px 14px; border-radius: 7px; background: #3c4363; color: #eceef7; }
-  .vbtn.go { background: #0a84ff; font-weight: 600; }
+  .opt { display: flex; align-items: center; gap: 7px; color: #9aa0a8; }
+  .opt .seg { display: flex; background: #18191c; border-radius: 7px; padding: 2px; }
+  .opt .seg span { padding: 3px 10px; border-radius: 5px; color: #9aa0a8; }
+  .opt .seg .on { background: #3a3c41; color: #fff; }
+  .vbtn { padding: 6px 14px; border-radius: 7px; background: #3a3c41; color: #eceef0; }
+  .vbtn.go { background: #4db8ff; color: #04233a; font-weight: 600; }
 
-  section { padding: 64px 0 8px; }
-  h2 { font-size: clamp(26px, 4vw, 36px); letter-spacing: -0.02em; margin: 0 0 8px; }
-  .sub { color: var(--muted); margin: 0 0 30px; max-width: 640px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
-  .card .ic { font-size: 26px; margin-bottom: 10px; }
-  .card h3 { margin: 0 0 6px; font-size: 17px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  /* status menu and history mock-ups */
+  .duo { width: 100%; display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 22px; align-items: start; text-align: left; }
+  @media (max-width: 760px) { .duo { grid-template-columns: 1fr; } }
+  .kmenu { background: rgba(36, 38, 42, .97); color: #eceef0; border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; padding: 6px; font: 500 13px/1.2 -apple-system, system-ui, sans-serif; }
+  .kmenu .mi { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 7px; }
+  .kmenu .mi.on { background: #1a6fb8; }
+  .kmenu .mi svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .kmenu .mi kbd { margin-left: auto; background: none; border: 0; color: rgba(236, 238, 240, .6); font: inherit; padding: 0; }
+  .kmenu hr { border: 0; border-top: 1px solid rgba(255, 255, 255, .12); margin: 5px 9px; }
+  .kmenu .hd { padding: 5px 9px 2px; font-size: 11px; font-weight: 600; color: rgba(236, 238, 240, .6); }
+  .kmenu .strip { display: flex; gap: 7px; padding: 6px 9px 8px; }
+  .kmenu .strip span { width: 44px; height: 44px; border-radius: 7px; overflow: hidden; background: #f4f5fa; border: 1px solid rgba(255, 255, 255, .16); flex: none; }
+  .kmenu .strip span:first-child { outline: 2px solid #4db8ff; outline-offset: 1px; }
+  .kmenu .strip svg { width: 100%; height: 100%; display: block; }
+  .khist { background: #1d1e21; color: #eceef0; border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; overflow: hidden; font: 500 12px/1.2 -apple-system, system-ui, sans-serif; }
+  .khist .title { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: #28292d; font-weight: 600; }
+  .khist .title i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; } .khist .title i:nth-child(2) { background: #febc2e; } .khist .title i:nth-child(3) { background: #28c840; }
+  .khist .title span { margin: 0 auto; padding-right: 42px; }
+  .khist .bar { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid rgba(255, 255, 255, .08); flex-wrap: wrap; }
+  .khist .seg { display: flex; background: rgba(255, 255, 255, .08); border-radius: 7px; padding: 2px; }
+  .khist .seg b { padding: 4px 11px; border-radius: 5px; font-weight: 500; } .khist .seg b.on { background: rgba(255, 255, 255, .2); }
+  .khist .find { flex: 1; min-width: 130px; background: rgba(255, 255, 255, .07); border-radius: 7px; padding: 5px 9px; color: #fff; }
+  .khist .find em { font-style: normal; color: rgba(236, 238, 240, .5); margin-right: 5px; }
+  .khist .day { padding: 11px 12px 4px; font-weight: 600; } .khist .day small { color: rgba(236, 238, 240, .6); font-weight: 500; margin-left: 4px; }
+  .khist .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 4px 12px 12px; }
+  .khist .cells div { color: rgba(236, 238, 240, .6); font-variant-numeric: tabular-nums; }
+  .khist .cells span { display: block; aspect-ratio: 16/10; border-radius: 7px; overflow: hidden; background: #f4f5fa; margin-bottom: 4px; }
+  .khist .cells span.hit { outline: 2px solid #4db8ff; outline-offset: 1px; }
+  .khist .cells svg { width: 100%; height: 100%; display: block; }
 
-  .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 28px; }
+  /* everything, grouped */
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 28px 32px; }
+  .groups h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin: 0 0 10px; }
+  .groups ul { margin: 0; padding: 0; list-style: none; }
+  .groups li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+  .groups li b { display: block; color: var(--text); font-weight: 600; font-size: 15.5px; margin-bottom: 2px; }
+
+  .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 0 28px; }
   .keys div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
-  kbd { font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; background: var(--key); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 7px; padding: 3px 9px; white-space: nowrap; }
+  kbd { font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; background: var(--kbd); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 7px; padding: 2px 8px; white-space: nowrap; }
 
-  .steps { counter-reset: s; display: grid; gap: 12px; padding: 0; list-style: none; max-width: 760px; }
-  .steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 16px 62px; position: relative; }
-  .steps li::before { content: counter(s); position: absolute; left: 18px; top: 15px; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 700; display: grid; place-items: center; }
+  .steps { counter-reset: s; display: grid; gap: 10px; padding: 0; list-style: none; max-width: 760px; }
+  .steps li { counter-increment: s; background: var(--surface); border-radius: 14px; padding: 16px 18px 16px 62px; position: relative; }
+  .steps li::before { content: counter(s); position: absolute; left: 18px; top: 15px; width: 30px; height: 30px; border-radius: 50%; background: var(--key); color: var(--ink); font-weight: 700; display: grid; place-items: center; }
   .steps b { display: block; }
   .steps span { color: var(--muted); font-size: 15px; }
-  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: var(--key); border-radius: 6px; padding: 1px 6px; }
+  code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: var(--kbd); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; }
 
-  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 10px; max-width: 760px; }
+  details { background: var(--surface); border-radius: 14px; padding: 14px 18px; margin-bottom: 8px; max-width: 760px; }
   summary { cursor: pointer; font-weight: 600; }
   details p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
 
-  .cmp { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 15px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .cmp { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 15px; background: var(--surface); border-radius: 14px; overflow: hidden; }
   .cmp th, .cmp td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); }
   .cmp th { color: var(--muted); font-weight: 600; font-size: 13px; }
   .cmp tr:last-child td { border-bottom: 0; }
 
-  footer { margin-top: 72px; border-top: 1px solid var(--line); padding: 28px 0 44px; color: var(--muted); font-size: 14px; }
+  footer { margin-top: 80px; border-top: 1px solid var(--line); padding: 28px 0 44px; color: var(--muted); font-size: 14px; }
   footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: space-between; }
+
+  @media (max-width: 640px) {
+    .hero { padding-top: 48px; }
+    .lead { font-size: 17px; }
+    .stage .m { display: none; }
+    .hero .stage .loupe, .hero .stage .tagp { display: none; }
+    .tool .t:nth-child(n+8), .tool .c:not(.on) { display: none; }
+    .cmp th, .cmp td { padding: 10px 12px; }
+    #p4 .stage { aspect-ratio: 4 / 5; }
+    #p4 .kbar { flex-wrap: wrap; justify-content: center; left: 5% !important; right: 5%; top: 34% !important; transform: none !important; font-size: 12px; }
+    #p4 .cursor { top: 66% !important; }
+  }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">До змісту</a>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="dash" viewBox="0 0 640 400">
       <rect width="640" height="400" fill="#f4f5fa"/>
       <rect width="118" height="400" fill="#fff"/>
-      <rect x="16" y="18" width="26" height="26" rx="7" fill="#5b4cf5"/>
+      <rect x="16" y="18" width="26" height="26" rx="7" fill="#1a8be0"/>
       <rect x="50" y="26" width="52" height="9" rx="4" fill="#14161f" opacity=".85"/>
       <g fill="#cfd3e2"><rect x="16" y="76" width="86" height="9" rx="4"/><rect x="16" y="104" width="70" height="9" rx="4"/><rect x="16" y="132" width="80" height="9" rx="4"/><rect x="16" y="160" width="62" height="9" rx="4"/></g>
-      <rect x="10" y="68" width="98" height="25" rx="7" fill="#5b4cf5" opacity=".12"/>
-      <rect x="16" y="76" width="86" height="9" rx="4" fill="#5b4cf5"/>
+      <rect x="10" y="68" width="98" height="25" rx="7" fill="#1a8be0" opacity=".12"/>
+      <rect x="16" y="76" width="86" height="9" rx="4" fill="#1a8be0"/>
       <text x="142" y="38" font-family="-apple-system,Helvetica,Arial" font-size="17" font-weight="700" fill="#14161f">Огляд продажів</text>
-      <text x="142" y="56" font-family="-apple-system,Helvetica,Arial" font-size="11" fill="#7a8199">Жовтень 2026 · оновлено щойно</text>
+      <text x="142" y="56" font-family="-apple-system,Helvetica,Arial" font-size="11" fill="#7a8199">Грудень 2026 · оновлено щойно</text>
       <rect x="520" y="22" width="98" height="28" rx="14" fill="#fff" stroke="#e0e3ee"/>
       <text x="569" y="40" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="11" fill="#14161f">Експорт</text>
       <g font-family="-apple-system,Helvetica,Arial">
@@ -261,7 +286,7 @@
         <text x="570" y="132" font-size="12" font-weight="700" fill="#e5484d">▼ 1,2</text>
       </g>
       <rect x="140" y="164" width="300" height="212" rx="12" fill="#fff" stroke="#e5e8f1"/>
-      <g fill="#5b4cf5"><rect x="164" y="290" width="26" height="62" rx="5" opacity=".35"/><rect x="204" y="262" width="26" height="90" rx="5" opacity=".5"/><rect x="244" y="236" width="26" height="116" rx="5" opacity=".65"/><rect x="284" y="214" width="26" height="138" rx="5" opacity=".8"/><rect x="324" y="248" width="26" height="104" rx="5"/><rect x="364" y="300" width="26" height="52" rx="5" opacity=".6"/><rect x="404" y="272" width="22" height="80" rx="5" opacity=".4"/></g>
+      <g fill="#1a8be0"><rect x="164" y="290" width="26" height="62" rx="5" opacity=".35"/><rect x="204" y="262" width="26" height="90" rx="5" opacity=".5"/><rect x="244" y="236" width="26" height="116" rx="5" opacity=".65"/><rect x="284" y="214" width="26" height="138" rx="5" opacity=".8"/><rect x="324" y="248" width="26" height="104" rx="5"/><rect x="364" y="300" width="26" height="52" rx="5" opacity=".6"/><rect x="404" y="272" width="22" height="80" rx="5" opacity=".4"/></g>
       <text x="156" y="188" font-family="-apple-system,Helvetica,Arial" font-size="12" font-weight="600" fill="#14161f">Продажі за тиждень</text>
       <rect x="454" y="164" width="166" height="212" rx="12" fill="#fff" stroke="#e5e8f1"/>
       <g font-family="-apple-system,Helvetica,Arial" font-size="11">
@@ -273,23 +298,30 @@
         <text x="468" y="336" fill="#7a8199">+380 67 555 01 42</text>
       </g>
     </symbol>
-    <symbol id="ic-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
-    <symbol id="ic-spk" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
-    <symbol id="ic-cam" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 11l5-3v8l-5-3"/></symbol>
-    <symbol id="ic-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+    <!-- menu-bar glyph, after StatusGlyph in Brand.swift -->
+    <symbol id="glyph" viewBox="0 0 18 18"><g fill="none" stroke="#4db8ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2V4.2a1.7 1.7 0 0 1 1.7-1.7h2M15.5 6.2V4.2a1.7 1.7 0 0 0-1.7-1.7h-2M2.5 11.8v2a1.7 1.7 0 0 0 1.7 1.7h2M15.5 11.8v2a1.7 1.7 0 0 1-1.7 1.7h-2"/></g><rect x="6.6" y="6.6" width="4.8" height="4.8" rx="1.5" fill="#4db8ff"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol>
+    <symbol id="i-win" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></symbol>
+    <symbol id="i-disp" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-vid" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 9h8M12 9v7"/></symbol>
+    <symbol id="i-scroll" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M12 11v6M9 14l3 3 3-3"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></symbol>
+    <symbol id="i-ratio" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4h4"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 2l10 5-10 5L2 7z"/><path d="M2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   </defs>
 </svg>
 
-<nav>
+<nav aria-label="Головна навігація">
   <div class="wrap">
-    <a class="logo" href="#top">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#5b4cf5"/><path d="M16 26V16h10M38 16h10v10M48 38v10H38M26 48H16V38" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="32" r="5" fill="#fff"/></svg>
-      Kadr
-    </a>
+    <a class="logo" href="#top"><img src="icon.svg" alt="" width="30" height="30">Kadr</a>
     <div class="links">
-      <a href="#features">Функції</a>
+      <a href="#new">Що нового</a>
       <a href="#demo">Як виглядає</a>
-      <a href="#keys">Клавіші</a>
+      <a href="#features">Усі функції</a>
       <a href="#install">Встановлення</a>
       <a href="#faq">Питання</a>
       <a class="gh" href="https://github.com/slavashootit/kadr">GitHub</a>
@@ -297,216 +329,286 @@
   </div>
 </nav>
 
+<main id="main">
 <header class="hero" id="top">
   <div class="wrap">
-    <span class="pill">Безкоштовно · відкритий код · macOS 15+ · <span id="ver">v1.2.0</span></span>
+    <img class="appicon" src="icon.svg" alt="Іконка Kadr" width="92" height="92">
+    <span class="pill">Безкоштовно · відкритий код · macOS 15+ · <span id="ver">остання версія</span></span>
     <h1>Скріншоти й запис екрана <em>без підписок</em></h1>
-    <p class="lead">Kadr — це CleanShot X, який можна просто завантажити. Знімок області, вікна й скролінгу, запис відео та GIF зі звуком, редактор, OCR і закріплення знімків поверх вікон. Живе в рядку меню, без іконки в Dock, нічого нікуди не вантажить.</p>
+    <p class="lead">Kadr робить те, за що в CleanShot X просять гроші: знімок області, вікна чи довгої сторінки, запис відео й GIF зі звуком, редактор, розпізнавання тексту. Живе в рядку меню і нічого не відправляє в інтернет.</p>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/slavashootit/kadr/releases/latest/download/Kadr.dmg">⬇ Скачати для Mac</a>
-      <a class="btn" href="https://github.com/slavashootit/kadr">Код на GitHub</a>
+      <a class="btn" href="https://github.com/slavashootit/kadr/releases/latest/download/Kadr.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>Скачати для Mac</a>
+      <a class="quiet" href="https://github.com/slavashootit/kadr">Код на GitHub →</a>
     </div>
-    <p class="note">Для Apple Silicon (M1 і новіші). На Intel — збірка з коду, див. «Встановлення».</p>
+    <p class="note">Готова збірка — для Apple Silicon (M1 і новіші). На Intel збери з коду, див. «Встановлення».</p>
 
     <div class="install">
-      <p class="cap">Або одним рядком у Терміналі:</p>
-      <div class="code"><span id="cmd">curl -fsSL https://raw.githubusercontent.com/slavashootit/kadr/main/install.sh | bash</span><button id="copy" type="button">Копіювати</button></div>
+      <p class="cap" id="cmd-cap">Або одним рядком у Терміналі:</p>
+      <div class="code"><span id="cmd" tabindex="0">curl -fsSL https://raw.githubusercontent.com/slavashootit/kadr/main/install.sh | bash</span><button id="copy" type="button" aria-describedby="cmd-cap">Копіювати</button></div>
     </div>
 
-    <div class="stage" role="img" aria-label="Ілюстрація: виділення області екрана в Kadr, лупа з кольором пікселя та колода мініатюр серії з п’яти знімків у куті">
-      <div class="menubar"><span style="font-size:1.3em"></span><b>Safari</b><span>Файл</span><span>Правка</span><span>Вигляд</span><span class="sp kdr">⌖</span><span>Нд 11 жовт. 12:04</span></div>
+    <div class="stage" role="img" aria-label="Kadr на робочому столі: виділена область 16:9 з лупою, над нею смуга пропорцій рамки, у куті картка після знімка з підписаними кнопками">
+      <div class="menubar"><span style="font-size:1.3em"></span><b>Safari</b><span class="m">Файл</span><span class="m">Правка</span><span class="m">Вигляд</span><span class="sp"><svg class="glyph"><use href="#glyph"/></svg><span class="m">Пт 11 груд. 12:04</span></span></div>
       <div class="win" style="left:7%; top:9%; width:86%">
         <div class="tb"><i></i><i></i><i></i><span>shop.example.ua — Огляд продажів</span></div>
         <svg class="dash" viewBox="0 0 640 400"><use href="#dash"/></svg>
       </div>
-      <div class="selbox" style="left:23%; top:29%; width:48%; height:38%"></div>
-      <div class="tagp" style="left:23%; top:calc(29% + 38% + 8px)">1280 × 720 · 2560×1440 px</div>
-      <div class="cursor" style="left:calc(23% + 48% - 2px); top:calc(29% + 38% - 2px)"><svg viewBox="0 0 14 14" width="14" height="14"><path d="M1 1l11 5-4.5 1.5L6 12z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
-      <div class="loupe" style="left:73%; top:56%"></div>
-      <div class="tagp" style="left:74.5%; top:calc(56% + 17% * 1.6 + 6px)">812, 470  #5B4CF5</div>
-      <div class="qa">
-        <svg viewBox="0 0 640 400"><use href="#dash"/></svg>
-        <span class="cnt">×5</span>
-        <div class="ov"><b>Копіювати</b><b>Скопіювати всі 5</b></div>
-      </div>
+      <div class="kbar" style="left:50%; top:7.5%; transform:translateX(-50%)"><b>Вільна</b><b class="on">16:9</b><b>1:1</b><b>4:5</b><b>9:16</b><em class="m">R — наступна</em></div>
+      <div class="selbox" style="left:30%; top:30%; width:44%; height:39.6%"><i style="left:-5px;top:-5px"></i><i style="right:-5px;top:-5px"></i><i style="left:-5px;bottom:-5px"></i><i style="right:-5px;bottom:-5px"></i></div>
+      <div class="tagp" style="left:30%; top:calc(30% + 39.6% + 8px)">1408 × 792 px</div>
+      <div class="cursor" style="left:calc(74% - 2px); top:calc(69.6% - 2px)"><svg viewBox="0 0 14 14" width="14" height="14"><path d="M1 1l11 5-4.5 1.5L6 12z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
+      <div class="loupe" style="left:80%; top:58%"></div>
+      <img class="shotimg" src="img/quick-card.png" alt="" width="572" height="664" style="left:2.5%; bottom:3.5%; width:20%">
     </div>
   </div>
 </header>
 
-<section id="features">
+<section id="new">
   <div class="wrap">
-    <h2>Усе, що треба для скрінів</h2>
-    <p class="sub">Платні можливості CleanShot X, зібрані в одну легку програму.</p>
-    <div class="grid">
-      <div class="card"><div class="ic">🎯</div><h3>Область, вікно, екран</h3><p>Екран «заморожується», є лупа ×8 з координатами та HEX-кольором. Вікно знімається з тінню, навіть якщо його перекрито.</p></div>
-      <div class="card"><div class="ic">📜</div><h3>Скролінг-знімок</h3><p>Виділив область, повільно скролиш — Kadr сам зшиває довгу сторінку в одну картинку.</p></div>
-      <div class="card"><div class="ic">🎬</div><h3>Запис відео та GIF</h3><p>MP4 (H.264 або HEVC, 30/60 fps) із системним звуком і мікрофоном. Підсвітка кліків, показ натиснутих клавіш, вебкамера в кружечку.</p></div>
-      <div class="card"><div class="ic">🎚️</div><h3>Перевірка звуку до запису</h3><p>Компактна панель із живими індикаторами рівня мікрофона й системного звуку. Видно, що звук пишеться, ще до старту.</p></div>
-      <div class="card"><div class="ic">✂️</div><h3>Відеоредактор</h3><p>Обрізка на таймлайні з кадрами, швидкість 0.5–2×, прибрати звук, якість, експорт у MP4 або GIF.</p></div>
-      <div class="card"><div class="ic">🖍️</div><h3>Редактор знімків</h3><p>Стрілки, фігури, текст, нумерація кроків, пікселізація, розмиття, прожектор, обрізка. Гарний фон із градієнтом і тінню для соцмереж.</p></div>
-      <div class="card"><div class="ic">🔤</div><h3>OCR</h3><p>Виділив текст на екрані — він у буфері. Українська, англійська, польська, німецька, плюс вміст QR-кодів.</p></div>
-      <div class="card"><div class="ic">📌</div><h3>Піни поверх вікон</h3><p>Закріпи знімок як референс: скрол — масштаб, правий клік — прозорість, режим «клік крізь».</p></div>
-      <div class="card"><div class="ic">⚡</div><h3>Швидка панель</h3><p>Після знімка в куті з'являється мініатюра: копіювати, зберегти, редагувати, поділитися, перетягнути файл у Telegram чи Figma. Серія складається в колоду з лічильником, і всю її можна скопіювати однією кнопкою.</p></div>
-      <div class="card"><div class="ic">🗂️</div><h3>Серія без втрат</h3><p>Знімаєш раз на секунду, гортаючи сторінку, — у буфер по черзі потрапляє кожен кадр. Менеджер буфера не пропустить жодного.</p></div>
-      <div class="card"><div class="ic">🧭</div><h3>Меню під рукою</h3><p>Три головні знімки зверху, під ними п'ять останніх: клік копіює, перетягування дає файл. Рідкісне сховано в «Ще».</p></div>
-      <div class="card"><div class="ic">🔎</div><h3>Історія з пошуком</h3><p>Знімки розкладені за днями. Kadr читає текст на них, тож потрібний знаходиться за словом із самого знімка.</p></div>
-      <div class="card"><div class="ic">🧹</div><h3>Архів старих знімків</h3><p>За бажанням знімки, старші за 7, 30 чи 90 днів, самі переїжджають у теку «Архів» за місяцями. Типово вимкнено.</p></div>
-      <div class="card"><div class="ic">🖥️</div><h3>Чистий стіл</h3><p>Одним ярликом ховає іконки робочого столу для охайних скрінів і записів.</p></div>
-      <div class="card"><div class="ic">🔒</div><h3>Приватність</h3><p>Нічого не йде в інтернет: ні аналітики, ні хмари, ні акаунтів. Усе лежить у теці на твоєму Маку.</p></div>
-      <div class="card"><div class="ic">⌨️</div><h3>Свої клавіші</h3><p>Кожну дію можна призначити на будь-яку комбінацію, зокрема на ⌘⇧3 і ⌘⇧4.</p></div>
+    <h2>Що нового</h2>
+    <p class="sub">Kadr тепер блакитний, з новою іконкою і своїм значком у рядку меню. Кнопки на панелях підписані, а ще з'явилось шість речей, яких раніше не було.</p>
+    <div class="news">
+      <div class="new"><h3><svg aria-hidden="true"><use href="#i-key"/></svg>Одна клавіша на все</h3><p>Натискаєш <kbd>⌥ ⇧ K</kbd>, біля курсора з'являється смуга: область, вікно, екран, запис, текст, скролінг. Вибираєш клацанням або цифрою від 1 до 6, і решту клавіш можна не запам'ятовувати.</p></div>
+      <div class="new"><h3><svg aria-hidden="true"><use href="#i-ratio"/></svg>Пропорції й стрілки</h3><p>Поки тягнеш рамку, вгорі можна вибрати вільну, 16:9, 1:1, 4:5 чи 9:16 (клавіша R перемикає по колу). Стрілки зсувають рамку на піксель, з ⇧ — на десять, з ⌥ міняють розмір.</p></div>
+      <div class="new"><h3><svg aria-hidden="true"><use href="#i-ruler"/></svg>Лінійка</h3><p>Екран завмирає, ти тягнеш від точки до точки й бачиш відстань у пікселях. Кінці самі чіпляються до країв кнопок і блоків; з ⌥ прилипання вимикається.</p></div>
+      <div class="new"><h3><svg aria-hidden="true"><use href="#i-eye"/></svg>«Сховати чутливе»</h3><p>Одна кнопка в редакторі знаходить на знімку пошту, номери телефонів і банківських карток і розмиває їх. Номер картки Kadr перевіряє за контрольною цифрою, тож дати й суми лишаються.</p></div>
+      <div class="new"><h3><svg aria-hidden="true"><use href="#i-layers"/></svg>Правки можна переробити</h3><p>Поруч зі збереженим знімком лежить файл <code>.kadr</code> зі стрілками, текстом, обрізкою й фоном. «Редагувати» відкриває його шарами, і вчорашню стрілку можна посунути. Оригінал редактор не чіпає: правки лягають поруч, у файл «… (ред.)».</p></div>
+      <div class="new"><h3><svg aria-hidden="true"><use href="#i-pen"/></svg>Малювання під час запису</h3><p>Кнопка «Малювати» на панелі запису дає стрілку, рамку й олівець у трьох кольорах. Намальоване потрапляє у відео й тане за чотири секунди, щоб не захаращувати кадр.</p></div>
     </div>
+    <ul class="also">
+      <li><b>Запис переживає збій.</b> Відео пишеться шматками: якщо Kadr раптом закрився, після запуску запис відновиться. Після паузи лишаються обидві доріжки звуку.</li>
+      <li><b>Історія без меж.</b> Раніше в ній було 300 останніх знімків, тепер усі, разом з «Архівом», і пошук за текстом працює й там.</li>
+      <li><b>Оновлення з меню.</b> Kadr сам перевіряє нові версії на GitHub і ставить лише ті, що підписані його сертифікатом.</li>
+      <li><b>Зрозумілі помилки.</b> Коли щось не вийшло, Kadr називає причину; «потрібен дозвіл» лишився тільки там, де справді бракує дозволу. Після «У кошик» є «Повернути».</li>
+      <li><b>Роздільність запису.</b> Рідна екрана, 1080p або 4K; область для відео виділяється так само, як для знімка.</li>
+      <li><b>Відлік можна скасувати.</b> Передумав записувати — Esc зупиняє відлік до першого кадру.</li>
+    </ul>
   </div>
 </section>
 
 <section id="demo">
   <div class="wrap">
     <h2>Як це виглядає</h2>
-    <p class="sub">Чотири моменти з роботи. Натискай вкладки.</p>
-    <div class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-p="p1">Редактор</button>
-      <button role="tab" aria-selected="false" data-p="p2">Запис екрана</button>
-      <button role="tab" aria-selected="false" data-p="p3">Відеоредактор</button>
-      <button role="tab" aria-selected="false" data-p="p4">Меню й історія</button>
+    <p class="sub">Панелі зняті з самої програми. Редактор, відеоредактор і меню намальовано кодом за їхнім виглядом.</p>
+    <div class="tabs" role="tablist" aria-label="Екрани Kadr">
+      <button role="tab" id="t1" aria-selected="true" aria-controls="p1" data-p="p1">Після знімка</button>
+      <button role="tab" id="t2" aria-selected="false" aria-controls="p2" data-p="p2" tabindex="-1">Запис екрана</button>
+      <button role="tab" id="t3" aria-selected="false" aria-controls="p3" data-p="p3" tabindex="-1">Редактор</button>
+      <button role="tab" id="t4" aria-selected="false" aria-controls="p4" data-p="p4" tabindex="-1">Одна клавіша</button>
+      <button role="tab" id="t5" aria-selected="false" aria-controls="p5" data-p="p5" tabindex="-1">Відеоредактор</button>
+      <button role="tab" id="t6" aria-selected="false" aria-controls="p6" data-p="p6" tabindex="-1">Меню й історія</button>
     </div>
 
-    <div class="panel" id="p1" role="tabpanel">
-      <div class="appwin" role="img" aria-label="Ілюстрація: редактор знімків зі стрілкою, нумерацією, текстом і розмитою поштою">
-        <div class="title"><i></i><i></i><i></i><span>Kadr 2026-10-11 at 12.04.31.png</span></div>
-        <div class="tool">
-          <span class="t"><svg viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></svg></span>
-          <span class="t on"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><path d="M4 16c3-8 5 6 8-2s4 2 8-4"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><path d="M6 6h12M12 6v13"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M11 9l1.5-1v8"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg></span>
-          <span class="t"><svg viewBox="0 0 24 24"><path d="M7 4v13a3 3 0 0 0 10 0V4M4 4h16"/></svg></span>
-          <span class="sep"></span>
-          <span class="c on" style="background:#ff3b30"></span><span class="c" style="background:#ff9500"></span><span class="c" style="background:#ffd60a"></span><span class="c" style="background:#34c759"></span><span class="c" style="background:#0a84ff"></span><span class="c" style="background:#af52de"></span><span class="c" style="background:#fff"></span>
-          <span class="sep"></span>
-          <span class="seg"><span>S</span><span class="on">M</span><span>L</span><span>XL</span></span>
-          <span class="btns"><span>Копіювати</span><span>Зберегти</span><span class="go">Готово</span></span>
+    <div class="panel" id="p1" role="tabpanel" aria-labelledby="t1">
+      <div class="dark">
+        <img src="img/quick-card.png" alt="Картка після знімка: мініатюра, кнопки Копіювати, Зберегти, Редагувати, Закріпити, нижче Поділитися, Відкрити, У кошик і підказка «Перетягни знімок у будь-яке вікно»" width="572" height="664" style="width:min(100%, 330px)" loading="lazy">
+      </div>
+      <p class="caption">Після знімка в куті з'являється картка. Головна дія — «Копіювати», поруч «Зберегти», «Редагувати» й «Закріпити» поверх вікон. Мініатюру можна просто перетягнути в Telegram чи Figma. Кілька знімків поспіль складаються в стос, і весь стос копіюється однією кнопкою.</p>
+    </div>
+
+    <div class="panel" id="p2" role="tabpanel" aria-labelledby="t2" hidden>
+      <div class="dark">
+        <p class="lbl">Перед записом</p>
+        <div class="scroller" tabindex="0" role="region" aria-label="Панель підготовки запису, гортається вбік"><img src="img/record-setup.png" alt="Панель перед записом: кнопка Запис, Відео або GIF, Якість 1080p, Мікрофон увімкнено з рівнем звуку, Звук Мака увімкнено, Камера вимкнена, Ще, розмір 1920 × 1080, Скасувати" width="2226" height="118" loading="lazy"></div>
+        <p class="lbl">Під час запису</p>
+        <img src="img/record-live.png" alt="Панель під час запису: таймер 2:14, хвиля звуку, кнопки Мікрофон, Пауза, Зупинити, Скасувати" width="1180" height="116" style="width:min(100%, 590px)" loading="lazy">
+      </div>
+      <p class="caption">Що ховається за «Якість», «Мікрофон» чи «Камера», тепер написано прямо на кнопці, і видно, що це меню. Смужки під мікрофоном і звуком Мака рухаються ще до старту, тож тиша в записі не стане сюрпризом. Під час запису на панелі є ще «Малювати»; цей знімок зроблено до того, як вона з'явилась.</p>
+    </div>
+
+    <div class="panel" id="p3" role="tabpanel" aria-labelledby="t3" hidden>
+      <div class="dark">
+        <div class="appwin" role="img" aria-label="Ілюстрація: редактор зі стрілкою, нумерацією кроків, текстом і розмитими поштою й телефоном після кнопки «Сховати чутливе»">
+          <div class="title"><i></i><i></i><i></i><span>Kadr — редактор</span></div>
+          <div class="tool">
+            <span class="t"><svg viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></svg></span>
+            <span class="t on"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><path d="M4 16c3-8 5 6 8-2s4 2 8-4"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><path d="M6 6h12M12 6v13"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M11 9l1.5-1v8"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg></span>
+            <span class="t"><svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg></span>
+            <span class="sep"></span>
+            <span class="c on" style="background:#ff3b30"></span><span class="c" style="background:#ff9500"></span><span class="c" style="background:#ffd60a"></span>
+            <span class="hide"><svg viewBox="0 0 24 24"><use href="#i-eye"/></svg>Сховати чутливе</span>
+          </div>
+          <div class="canvas">
+            <div class="shot">
+              <svg class="dash" viewBox="0 0 640 400"><use href="#dash"/></svg>
+              <div class="blur" style="left:72.5%; top:75%; width:23%; height:5.2%"></div>
+              <div class="blur" style="left:72.5%; top:81.5%; width:19%; height:5%"></div>
+              <svg class="anno" viewBox="0 0 640 400" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="140" y="164" width="300" height="212" rx="10" stroke="#ff3b30" stroke-width="4"/>
+                <path d="M452 176 L 556 144" stroke="#ff3b30" stroke-width="5"/>
+                <polygon points="574,139 558,153 553,137" fill="#ff3b30" stroke="#ff3b30" stroke-width="3"/>
+                <g font-family="-apple-system,Helvetica,Arial" font-weight="700" font-size="17" text-anchor="middle">
+                  <circle cx="140" cy="164" r="15" fill="#ff3b30"/><text x="140" y="170" fill="#fff">1</text>
+                  <circle cx="468" cy="76" r="15" fill="#ff3b30"/><text x="468" y="82" fill="#fff">2</text>
+                </g>
+              </svg>
+              <div style="position:absolute; left:46.5%; top:43.2%; white-space:nowrap; font:800 clamp(11px,1.9vw,19px) -apple-system,Helvetica,Arial; color:#ff3b30; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; transform:rotate(-3deg)">Тут просіли!</div>
+            </div>
+          </div>
+          <div class="foot">
+            <small><b>Стрілка (A)</b>1280 × 800 px · 1–8 кольори · Shift — рівно · ⌫ — видалити</small>
+            <span class="btns"><span>Копіювати</span><span>Зберегти</span><span class="go">Готово</span></span>
+          </div>
         </div>
-        <div class="canvas">
-          <div class="shot">
+      </div>
+      <p class="caption">Стрілки, фігури, текст, нумерація кроків, пікселізація, розмиття, прожектор, обрізка й фон із тінню для соцмереж. Редактор пам'ятає останній інструмент, колір і товщину. <kbd>⌘ C</kbd> копіює результат і закриває вікно.</p>
+    </div>
+
+    <div class="panel" id="p4" role="tabpanel" aria-labelledby="t4" hidden>
+      <div class="dark">
+        <div class="stage" style="width:100%" role="img" aria-label="Ілюстрація: смуга вибору дії біля курсора — Область, Вікно, Екран, Запис, Текст (OCR), Скролінг з цифрами від 1 до 6">
+          <div class="menubar"><span style="font-size:1.3em"></span><b>Finder</b><span class="m">Файл</span><span class="m">Правка</span><span class="sp"><svg class="glyph"><use href="#glyph"/></svg><span class="m">Пт 11 груд. 12:10</span></span></div>
+          <div class="win" style="left:9%; top:12%; width:82%; opacity:.9">
+            <div class="tb"><i></i><i></i><i></i><span>shop.example.ua — Огляд продажів</span></div>
             <svg class="dash" viewBox="0 0 640 400"><use href="#dash"/></svg>
-            <div class="blur" style="left:70.5%; top:75%; width:24.5%; height:5.2%"></div>
-            <div class="blur" style="left:70.5%; top:81.5%; width:20%; height:5%"></div>
-            <svg class="anno" viewBox="0 0 640 400" fill="none" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="140" y="164" width="300" height="212" rx="10" stroke="#ff3b30" stroke-width="4"/>
-              <path d="M452 176 L 556 144" stroke="#ff3b30" stroke-width="5"/>
-              <polygon points="574,139 558,153 553,137" fill="#ff3b30" stroke="#ff3b30" stroke-width="3"/>
-              <g font-family="-apple-system,Helvetica,Arial" font-weight="700" font-size="17" text-anchor="middle">
-                <circle cx="140" cy="164" r="15" fill="#ff3b30"/><text x="140" y="170" fill="#fff">1</text>
-                <circle cx="468" cy="76" r="15" fill="#ff3b30"/><text x="468" y="82" fill="#fff">2</text>
-              </g>
-            </svg>
-            <div style="position:absolute; left:46.5%; top:43.2%; white-space:nowrap; font:800 clamp(11px,1.9vw,19px) -apple-system,Helvetica,Arial; color:#ff3b30; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff; transform:rotate(-3deg)">Тут просіли!</div>
           </div>
-        </div>
-        <div class="status"><span>Стрілка (A)</span><span class="mono">2560 × 1600 px · 1–8 кольори · Shift — рівно · ⌫ — видалити · ⌘C — копіювати й закрити</span></div>
-      </div>
-      <p class="caption">Стрілки, фігури, нумерація кроків, текст, а пошту й телефони можна розмити або запікселізувати. ⌘C копіює результат і закриває редактор.</p>
-    </div>
-
-    <div class="panel" id="p2" role="tabpanel" hidden>
-      <div class="stage" role="img" aria-label="Ілюстрація: компактна панель підготовки запису з індикаторами рівня мікрофона та системного звуку, вебкамера в кружечку">
-        <div class="menubar"><span style="font-size:1.3em"></span><b>Safari</b><span>Файл</span><span>Правка</span><span class="sp kdr">⌖</span><span>Нд 11 жовт. 12:09</span></div>
-        <div class="win" style="left:5%; top:9%; width:90%">
-          <div class="tb"><i></i><i></i><i></i><span>shop.example.ua — Огляд продажів</span></div>
-          <svg class="dash" viewBox="0 0 640 400"><use href="#dash"/></svg>
-        </div>
-        <div class="rframe" style="left:16%; top:18%; width:68%; height:56%"></div>
-        <div class="cam" style="left:65%; top:48%"></div>
-        <div class="toolbar" style="left:50%; top:calc(18% + 56% + 14px); transform:translateX(-50%)">
-          <span class="seg"><span class="on">Відео</span><span>GIF</span></span>
-          <span class="dv"></span>
-          <span class="chip"><svg><use href="#ic-mic"/></svg><span class="lvl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
-          <span class="chip"><svg><use href="#ic-spk"/></svg><span class="lvl sys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
-          <span class="chip"><svg><use href="#ic-cam"/></svg><span style="height:6px"></span></span>
-          <span class="chip off"><svg><use href="#ic-gear"/></svg><span style="height:6px"></span></span>
-          <span class="mono" style="color:#9aa1b8; padding:0 6px">1920×1080</span>
-          <span class="dv"></span>
-          <span style="padding:0 8px; color:#9aa1b8">✕</span>
-          <span class="rbtn">Запис</span>
+          <div class="kbar" style="left:50%; top:46%; transform:translateX(-50%)">
+            <b class="on"><svg><use href="#i-crop"/></svg>Область<small>1</small></b>
+            <b><svg><use href="#i-win"/></svg>Вікно<small>2</small></b>
+            <b><svg><use href="#i-disp"/></svg>Екран<small>3</small></b>
+            <b><svg><use href="#i-vid"/></svg>Запис<small>4</small></b>
+            <b><svg><use href="#i-text"/></svg>Текст (OCR)<small>5</small></b>
+            <b><svg><use href="#i-scroll"/></svg>Скролінг<small>6</small></b>
+            <em class="m">Esc — закрити</em>
+          </div>
+          <div class="cursor" style="left:50%; top:58%"><svg viewBox="0 0 14 14" width="14" height="14"><path d="M1 1l11 5-4.5 1.5L6 12z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
         </div>
       </div>
-      <p class="caption">Перед стартом видно, що мікрофон і системний звук справді пишуть: смужки рухаються. Панель маленька й стоїть під областю, а не перекриває її. Вебкамера — кружечок, який можна перетягнути.</p>
+      <p class="caption">Одна гаряча клавіша, <kbd>⌥ ⇧ K</kbd>, відкриває смугу біля курсора. Цифра або клацання вибирає дію, повторне натискання клавіші чи Esc закриває смугу.</p>
     </div>
 
-    <div class="panel" id="p3" role="tabpanel" hidden>
-      <div class="appwin" role="img" aria-label="Ілюстрація: відеоредактор з таймлайном, жовтими ручками обрізки та вибором формату">
-        <div class="title"><i></i><i></i><i></i><span>Kadr Recording 2026-10-11 at 12.11.08.mp4</span></div>
-        <div class="vwrap">
-          <div class="vplayer">
-            <div class="shot"><svg class="dash" viewBox="0 0 640 400"><use href="#dash"/></svg></div>
-            <div class="play"></div>
-          </div>
-          <div class="vctrl">
-            <div class="row">
-              <span class="vbtn" style="padding:6px 11px">▶</span>
-              <span class="mono">0:07.4</span>
-              <div class="tl">
-                <span class="f" style="background:linear-gradient(135deg,#5b4cf5,#8f7bff)"></span><span class="f" style="background:linear-gradient(135deg,#6a5cf6,#a58bff)"></span><span class="f" style="background:linear-gradient(135deg,#4f7cf6,#7bb2ff)"></span><span class="f" style="background:linear-gradient(135deg,#3f93f7,#6ad0ff)"></span><span class="f" style="background:linear-gradient(135deg,#2da6ef,#5fe0e8)"></span><span class="f" style="background:linear-gradient(135deg,#27b5d8,#66ecc9)"></span><span class="f" style="background:linear-gradient(135deg,#2fbf9e,#8cf0a8)"></span><span class="f" style="background:linear-gradient(135deg,#4fc47a,#b6f089)"></span><span class="f" style="background:linear-gradient(135deg,#6fca62,#d6ee7a)"></span><span class="f" style="background:linear-gradient(135deg,#9acb55,#efdb6a)"></span><span class="f" style="background:linear-gradient(135deg,#c2c84b,#f5c45e)"></span><span class="f" style="background:linear-gradient(135deg,#e0b848,#f7a860)"></span>
-                <span class="out" style="left:0; width:13%"></span><span class="out" style="right:0; width:19%"></span>
-                <span class="sel" style="left:13%; right:19%"></span>
-                <span class="h" style="left:13%">‹</span><span class="h" style="right:19%">›</span>
-                <span class="ph" style="left:46%"></span>
+    <div class="panel" id="p5" role="tabpanel" aria-labelledby="t5" hidden>
+      <div class="dark">
+        <div class="appwin" role="img" aria-label="Ілюстрація: відеоредактор з таймлайном, блакитними ручками обрізки та вибором формату">
+          <div class="title"><i></i><i></i><i></i><span>Kadr Recording 2026-12-11 at 12.11.08.mp4</span></div>
+          <div class="vwrap">
+            <div class="vplayer">
+              <div class="shot"><svg class="dash" viewBox="0 0 640 400"><use href="#dash"/></svg></div>
+              <div class="play"></div>
+            </div>
+            <div class="vctrl">
+              <div class="row">
+                <span class="vbtn" style="padding:6px 11px">▶</span>
+                <span class="mono">0:07.4</span>
+                <div class="tl">
+                  <span class="f" style="background:linear-gradient(135deg,#1a3f63,#2d6aa0)"></span><span class="f" style="background:linear-gradient(135deg,#1f4a73,#3478b3)"></span><span class="f" style="background:linear-gradient(135deg,#235684,#3d88c4)"></span><span class="f" style="background:linear-gradient(135deg,#2a6394,#4b97d2)"></span><span class="f" style="background:linear-gradient(135deg,#3070a3,#5aa5dc)"></span><span class="f" style="background:linear-gradient(135deg,#367cb0,#6ab1e3)"></span><span class="f" style="background:linear-gradient(135deg,#3b86ba,#78bbe8)"></span><span class="f" style="background:linear-gradient(135deg,#428fc2,#86c3eb)"></span><span class="f" style="background:linear-gradient(135deg,#4a97c8,#93caee)"></span><span class="f" style="background:linear-gradient(135deg,#539ecc,#9fd0f0)"></span><span class="f" style="background:linear-gradient(135deg,#5ca4cf,#aad5f2)"></span><span class="f" style="background:linear-gradient(135deg,#66aad2,#b4daf3)"></span>
+                  <span class="out" style="left:0; width:13%"></span><span class="out" style="right:0; width:19%"></span>
+                  <span class="sel" style="left:13%; right:19%"></span>
+                  <span class="h" style="left:13%">‹</span><span class="h" style="right:19%">›</span>
+                  <span class="ph" style="left:46%"></span>
+                </div>
+                <span class="mono" style="color:#9aa0a8">0:18.0</span>
               </div>
-              <span class="mono" style="color:#9aa1b8">0:18.0</span>
-            </div>
-            <div class="row" style="gap:10px">
-              <span class="vbtn">Початок тут</span><span class="vbtn">Кінець тут</span>
-              <span style="color:#9aa1b8">Вибрано <span class="mono">0:12.2</span></span>
-            </div>
-            <div class="row" style="gap:18px; border-top:1px solid #343a58; padding-top:12px">
-              <span class="opt">Формат <span class="seg"><span class="on">MP4</span><span>GIF</span></span></span>
-              <span class="opt">Якість <span class="seg"><span class="on">Оригінал</span><span>1080p</span><span>720p</span></span></span>
-              <span class="opt">Швидкість <span class="seg"><span>0.5×</span><span class="on">1×</span><span>1.5×</span><span>2×</span></span></span>
-              <span class="opt">☐ Без звуку</span>
-              <span style="margin-left:auto; display:flex; gap:8px"><span class="vbtn">Поділитися</span><span class="vbtn go">Зберегти</span></span>
+              <div class="row" style="gap:10px">
+                <span class="vbtn">Початок тут</span><span class="vbtn">Кінець тут</span>
+                <span style="color:#9aa0a8">Вибрано <span class="mono">0:12.2</span></span>
+              </div>
+              <div class="row" style="gap:18px; border-top:1px solid #33363c; padding-top:12px">
+                <span class="opt">Формат <span class="seg"><span class="on">MP4</span><span>GIF</span></span></span>
+                <span class="opt">Якість <span class="seg"><span class="on">Оригінал</span><span>1080p</span><span>720p</span></span></span>
+                <span class="opt">Швидкість <span class="seg"><span>0.5×</span><span class="on">1×</span><span>1.5×</span><span>2×</span></span></span>
+                <span class="opt">☐ Без звуку</span>
+                <span style="margin-left:auto; display:flex; gap:8px"><span class="vbtn">Поділитися</span><span class="vbtn go">Зберегти</span></span>
+              </div>
             </div>
           </div>
         </div>
       </div>
-      <p class="caption">Обрізка початку й кінця на таймлайні з кадрами, швидкість, якість, експорт у MP4 або GIF. Оригінальний запис лишається недоторканим.</p>
+      <p class="caption">Обрізаєш початок і кінець на таймлайні з кадрами, міняєш швидкість і якість, зберігаєш у MP4 або GIF. Сам запис лишається таким, як був.</p>
     </div>
-    <p class="fine">Зображення вище — ілюстрації інтерфейсу, намальовані кодом; у програмі деталі можуть відрізнятись.</p>
-      <div class="panel" id="p4" role="tabpanel" hidden>
-      <div class="duo" role="img" aria-label="Ілюстрація: меню Kadr у рядку меню зі стрічкою останніх знімків і вікно історії з пошуком за текстом">
-        <div class="kmenu">
-          <div class="mi on"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 3"/></svg>Знімок області<kbd>⌥⇧1</kbd></div>
-          <div class="mi"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16"/></svg>Знімок вікна<kbd>⌥⇧2</kbd></div>
-          <div class="mi"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 20h6"/></svg>Весь екран<kbd>⌥⇧3</kbd></div>
-          <hr>
-          <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Записати відео<kbd>⌥⇧5</kbd></div>
-          <div class="mi"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M7 5h10"/></svg>Записати GIF<kbd>⌥⇧6</kbd></div>
-          <hr>
-          <div class="hd">Останні — клік копіює</div>
-          <div class="strip"><span><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:hue-rotate(150deg)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:hue-rotate(60deg) saturate(.8)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:hue-rotate(250deg)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:grayscale(.6)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span></div>
-          <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Історія знімків<kbd>⌥⇧H</kbd></div>
-          <div class="mi"><svg viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v9H4z"/></svg>Відкрити теку знімків</div>
-          <hr>
-          <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>Ще<kbd>›</kbd></div>
-          <hr>
-          <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.5 6.5l1.4 1.4M16.1 16.1l1.4 1.4M6.5 17.5l1.4-1.4M16.1 7.9l1.4-1.4"/></svg>Налаштування…<kbd>⌘,</kbd></div>
-        </div>
-        <div class="khist">
-          <div class="title"><i></i><i></i><i></i><span>Kadr — історія</span></div>
-          <div class="bar"><div class="seg"><b class="on">Усе</b><b>Знімки</b><b>Відео</b></div><div class="find"><em>⌕</em>конверсія</div></div>
-          <div class="day">Сьогодні <small>1</small></div>
-          <div class="cells">
-            <div><span class="hit"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span>12:04:31</div>
+
+    <div class="panel" id="p6" role="tabpanel" aria-labelledby="t6" hidden>
+      <div class="dark">
+        <div class="duo" role="img" aria-label="Ілюстрація: меню Kadr у рядку меню зі стрічкою останніх знімків і вікно історії з пошуком за текстом">
+          <div class="kmenu">
+            <div class="mi on"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 3"/></svg>Знімок області<kbd>⌥⇧1</kbd></div>
+            <div class="mi"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16"/></svg>Знімок вікна<kbd>⌥⇧2</kbd></div>
+            <div class="mi"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 20h6"/></svg>Весь екран<kbd>⌥⇧3</kbd></div>
+            <hr>
+            <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Записати відео<kbd>⌥⇧5</kbd></div>
+            <div class="mi"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M7 5h10"/></svg>Записати GIF<kbd>⌥⇧6</kbd></div>
+            <hr>
+            <div class="hd">Останні — клік копіює</div>
+            <div class="strip"><span><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:hue-rotate(150deg)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:hue-rotate(60deg) saturate(.8)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:hue-rotate(250deg)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span><span style="filter:grayscale(.6)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span></div>
+            <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Історія знімків<kbd>⌥⇧H</kbd></div>
+            <div class="mi"><svg viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v9H4z"/></svg>Відкрити теку знімків</div>
+            <hr>
+            <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>Ще<kbd>›</kbd></div>
+            <hr>
+            <div class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.5 6.5l1.4 1.4M16.1 16.1l1.4 1.4M6.5 17.5l1.4-1.4M16.1 7.9l1.4-1.4"/></svg>Налаштування…<kbd>⌘,</kbd></div>
+            <div class="mi">Перевірити оновлення</div>
           </div>
-          <div class="day">Учора <small>1</small></div>
-          <div class="cells">
-            <div><span style="filter:hue-rotate(150deg)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span>18:20:15</div>
+          <div class="khist">
+            <div class="title"><i></i><i></i><i></i><span>Kadr — історія</span></div>
+            <div class="bar"><div class="seg"><b class="on">Усе</b><b>Знімки</b><b>Відео</b></div><div class="find"><em>⌕</em>конверсія</div></div>
+            <div class="day">Сьогодні <small>1</small></div>
+            <div class="cells">
+              <div><span class="hit"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span>12:04:31</div>
+            </div>
+            <div class="day">Учора <small>1</small></div>
+            <div class="cells">
+              <div><span style="filter:hue-rotate(150deg)"><svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice"><use href="#dash"/></svg></span>18:20:15</div>
+            </div>
           </div>
         </div>
       </div>
-      <p class="sub" style="margin-top:14px">Меню відкривається з іконки в рядку меню. У вікні історії пошук за словом «конверсія» лишив два знімки, де воно написане.</p>
+      <p class="caption">Меню відкривається зі значка в рядку меню. В історії пошук за словом «конверсія» лишив два знімки, на яких воно написане.</p>
+    </div>
+    <p class="fine">Ілюстрації намальовано кодом за виглядом програми; дрібниці в ній можуть відрізнятися.</p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Усі функції</h2>
+    <p class="sub">Платні можливості CleanShot X в одній легкій програмі.</p>
+    <div class="groups">
+      <div>
+        <h3>Знімки</h3>
+        <ul>
+          <li><b>Область, вікно, екран</b>Екран завмирає, є лупа ×8 з координатами й кольором пікселя. Вікно знімається з тінню, навіть якщо його перекрито.</li>
+          <li><b>Скролінг-знімок</b>Виділив область і повільно гортаєш, а Kadr зшиває довгу сторінку в одну картинку. Esc скасовує.</li>
+          <li><b>Знімок із таймером</b>Через 3, 5 або 10 секунд, щоб встигнути відкрити меню чи підказку.</li>
+          <li><b>Серія без втрат</b>Знімаєш раз на секунду, і менеджер буфера отримує кожен кадр, жоден не губиться.</li>
+          <li><b>Текст з екрана (OCR)</b>Виділив, і текст уже в буфері: українська, англійська, польська, німецька, а ще вміст QR-кодів.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Редактор</h3>
+        <ul>
+          <li><b>Стрілки, текст, кроки</b>Фігури, олівець, маркер, нумерація, пікселізація, розмиття, прожектор, обрізка.</li>
+          <li><b>Фон для соцмереж</b>Градієнт, відступи, скруглення й тінь навколо знімка.</li>
+          <li><b>Оригінал цілий</b>Правки зберігаються поруч, а проєкт <code>.kadr</code> дозволяє повернутися до них пізніше.</li>
+          <li><b>Піни поверх вікон</b>Закріпи знімок як шпаргалку: коліщатко міняє масштаб, правий клік — прозорість, є режим «клік крізь».</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Запис</h3>
+        <ul>
+          <li><b>Відео й GIF</b>MP4 (H.264 або HEVC, 30 чи 60 кадрів на секунду) зі звуком Мака й мікрофоном; рідна роздільність, 1080p або 4K.</li>
+          <li><b>Кліки, клавіші, камера</b>Підсвітка кліків, натиснуті клавіші на екрані, вебкамера в кружечку, який можна перетягнути.</li>
+          <li><b>Пауза без втрат</b>Після паузи обидві доріжки звуку на місці, а після збою запис відновлюється.</li>
+          <li><b>Відеоредактор</b>Обрізка на таймлайні, швидкість від 0.5× до 2×, без звуку, збереження в MP4 або GIF.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Порядок</h3>
+        <ul>
+          <li><b>Картка після знімка</b>Копіювати, зберегти, редагувати, закріпити або перетягнути файл у будь-яке вікно.</li>
+          <li><b>Історія з пошуком</b>Усі знімки й відео за днями. Kadr читає текст на картинках, тож знімок знаходиться за словом з нього.</li>
+          <li><b>Архів</b>За бажанням знімки, старші за 7, 30 чи 90 днів, переїжджають у теку «Архів» за місяцями. Типово вимкнено.</li>
+          <li><b>Чистий стіл</b>Ховає іконки робочого столу перед знімком чи записом.</li>
+          <li><b>Нічого в інтернет</b>Ні аналітики, ні хмари, ні акаунтів. У мережу Kadr ходить лише по оновлення на GitHub.</li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
@@ -514,8 +616,9 @@
 <section id="keys">
   <div class="wrap">
     <h2>Клавіші</h2>
-    <p class="sub">Типові комбінації. Змінюються в налаштуваннях.</p>
+    <p class="sub">Так налаштовано з коробки. Будь-яку дію можна перепризначити в налаштуваннях, зокрема на ⌘⇧3 і ⌘⇧4.</p>
     <div class="keys">
+      <div>Одна клавіша: вибір дії <kbd>⌥ ⇧ K</kbd></div>
       <div>Знімок області <kbd>⌥ ⇧ 1</kbd></div>
       <div>Знімок вікна <kbd>⌥ ⇧ 2</kbd></div>
       <div>Увесь екран <kbd>⌥ ⇧ 3</kbd></div>
@@ -526,23 +629,24 @@
       <div>Скролінг-знімок <kbd>⌥ ⇧ 8</kbd></div>
       <div>Закріпити з буфера <kbd>⌥ ⇧ P</kbd></div>
       <div>Історія знімків <kbd>⌥ ⇧ H</kbd></div>
+      <div>Лінійка <span style="color:var(--muted)">без клавіші, признач сам</span></div>
+      <div>Рамка: наступні пропорції <kbd>R</kbd></div>
       <div>У редакторі: копіювати й закрити <kbd>⌘ C</kbd></div>
-      <div>У редакторі: зберегти <kbd>⌘ S</kbd></div>
     </div>
   </div>
 </section>
 
 <section id="compare">
   <div class="wrap">
-    <h2>Чесно про різницю</h2>
-    <p class="sub">Kadr не копіює все. Ось що є, а чого немає.</p>
+    <h2>Kadr і CleanShot X</h2>
+    <p class="sub">Основне є в обох. Хмари й коротких посилань у Kadr нема: усе лишається на Маку.</p>
     <table class="cmp">
-      <tr><th></th><th>Kadr</th><th>CleanShot X</th></tr>
+      <tr><th scope="col"><span class="sr">Можливість</span></th><th scope="col">Kadr</th><th scope="col">CleanShot X</th></tr>
       <tr><td>Ціна</td><td>Безкоштовно</td><td>Платно / підписка</td></tr>
       <tr><td>Знімки, запис, GIF, редактор, OCR, піни</td><td>✓</td><td>✓</td></tr>
       <tr><td>Скролінг-знімок</td><td>✓ (без «липких» шапок)</td><td>✓</td></tr>
-      <tr><td>Хмара й короткі лінки</td><td>—</td><td>✓</td></tr>
       <tr><td>Обрізка відео</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Хмара й короткі посилання</td><td>—</td><td>✓</td></tr>
       <tr><td>Відкритий код</td><td>✓</td><td>—</td></tr>
     </table>
   </div>
@@ -553,10 +657,10 @@
     <h2>Встановлення</h2>
     <p class="sub">Потрібна macOS 15 (Sequoia) або новіша. Готова збірка — для Apple Silicon; на Intel збери з коду: <code>./build.sh install</code>.</p>
     <ol class="steps">
-      <li><b>Завантаж і перетягни в «Програми»</b><span>Відкрий <code>Kadr.dmg</code> і перетягни Kadr на папку Applications.</span></li>
-      <li><b>Перший запуск</b><span>Програма не підписана Apple, тому macOS може не відкрити її. Зніми карантин одним рядком: <code>xattr -cr /Applications/Kadr.app</code>, потім відкрий Kadr. Або правий клік по програмі → «Відкрити».</span></li>
+      <li><b>Завантаж і перетягни в «Програми»</b><span>Відкрий <code>Kadr.dmg</code> і перетягни Kadr на теку Applications.</span></li>
+      <li><b>Перший запуск</b><span>Apple програму не перевіряла, тому macOS може її не відкрити. Зніми карантин одним рядком: <code>xattr -cr /Applications/Kadr.app</code>, потім відкрий Kadr. Або правий клік по програмі → «Відкрити».</span></li>
       <li><b>Дозвіл на запис екрана</b><span>Системні параметри → Приватність і безпека → Запис екрана й аудіо системи → увімкни Kadr і перезапусти його.</span></li>
-      <li><b>Користуйся</b><span>Іконка Kadr з'явиться в рядку меню. Натисни <kbd>⌥ ⇧ 1</kbd> і виділи область.</span></li>
+      <li><b>Користуйся</b><span>Блакитний значок Kadr з'явиться в рядку меню. Натисни <kbd>⌥ ⇧ K</kbd> і вибери, що знімати.</span></li>
     </ol>
   </div>
 </section>
@@ -564,30 +668,47 @@
 <section id="faq">
   <div class="wrap">
     <h2>Питання</h2>
-    <details><summary>Чому macOS каже, що програму не можна відкрити?</summary><p>Kadr безкоштовний і не має платного сертифіката розробника Apple, тож не нотаризований. Один раз виконай <code>xattr -cr /Applications/Kadr.app</code> або відкрий через правий клік → «Відкрити».</p></details>
-    <details><summary>Після оновлення знову просить дозвіл на запис екрана</summary><p>Це буває, коли програму збирають без постійного підпису. Вимкни й увімкни Kadr у Параметрах → Приватність і безпека → Запис екрана. Якщо збираєш сам, створи власний сертифікат підпису й задай <code>KADR_SIGN_ID</code> — інструкція в README.</p></details>
+    <details><summary>Чому macOS каже, що програму не можна відкрити?</summary><p>Kadr безкоштовний і не має платного сертифіката розробника Apple, тож Apple його не нотаризувала. Один раз виконай <code>xattr -cr /Applications/Kadr.app</code> або відкрий через правий клік → «Відкрити».</p></details>
+    <details><summary>Як оновлюватися?</summary><p>Kadr раз на шість годин сам дивиться, чи вийшла нова версія, і показує в меню «Є оновлення». Перевірити вручну можна там само: «Перевірити оновлення». Ставиться лише версія, підписана сертифікатом Kadr; якщо перевірка не вдалась, Kadr пише чому.</p></details>
+    <details><summary>Після оновлення знову просить дозвіл на запис екрана</summary><p>Так буває, коли програму зібрано без постійного підпису. Вимкни й увімкни Kadr у Параметрах → Приватність і безпека → Запис екрана. Якщо збираєш сам, створи власний сертифікат підпису й задай <code>KADR_SIGN_ID</code>; інструкція в README.</p></details>
     <details><summary>Не працюють ⌘⇧3 і ⌘⇧4</summary><p>Їх займає системний скріншотер. Вимкни його: Системні параметри → Клавіатура → Скорочення → Знімки екрана. Потім признач ці клавіші в налаштуваннях Kadr.</p></details>
-    <details><summary>Роблю кілька знімків поспіль, а в історії буфера лишається один</summary><p>Так було до версії 1.2. Тепер Kadr кладе в буфер уже готову картинку і витримує між знімками пів секунди з гаком, щоб менеджер буфера встиг забрати кожен.</p></details>
+    <details><summary>Я відредагував знімок. Де оригінал?</summary><p>На місці. Редактор зберігає результат поруч, з «(ред.)» у назві, і кладе туди ж файл <code>.kadr</code> з шарами. «Редагувати» відкриває шари, тож можна посунути стрілку чи прибрати текст.</p></details>
     <details><summary>Чи є іконка в Dock?</summary><p>Ні. Kadr живе лише в рядку меню; вікна редактора, історії й налаштувань відкриваються поверх і одразу беруть клавіатуру.</p></details>
-    <details><summary>Де лежать знімки?</summary><p>За замовчуванням у <code>~/Pictures/Kadr</code>. Теку можна змінити в налаштуваннях.</p></details>
+    <details><summary>Де лежать знімки?</summary><p>Типово в <code>~/Pictures/Kadr</code>. Теку можна змінити в налаштуваннях.</p></details>
     <details><summary>Як зібрати самому?</summary><p>Потрібні Command Line Tools (<code>xcode-select --install</code>). Далі <code>git clone https://github.com/slavashootit/kadr.git &amp;&amp; cd kadr &amp;&amp; ./build.sh install</code>.</p></details>
   </div>
 </section>
+</main>
 
 <footer>
   <div class="wrap">
     <span>Kadr · MIT · зроблено, щоб не платити за підписку</span>
-    <span><a href="https://github.com/slavashootit/kadr">GitHub</a> · <a href="https://github.com/slavashootit/kadr/releases">Усі версії</a> · <a href="https://github.com/slavashootit/kadr/issues">Проблеми</a></span>
+    <span><a href="https://github.com/slavashootit/kadr">GitHub</a> · <a href="https://github.com/slavashootit/kadr/releases">Усі версії</a> · <a href="https://github.com/slavashootit/kadr/issues">Повідомити про проблему</a></span>
   </div>
 </footer>
 
 <script>
-  document.querySelectorAll('.tabs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-      document.querySelectorAll('.tabs button').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
-      document.querySelectorAll('.panel').forEach(function (p) { p.hidden = p.id !== b.dataset.p; });
+  // Tabs: click, and arrow keys move between them (WAI-ARIA tabs pattern).
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(b, focus) {
+    tabs.forEach(function (x) {
+      var on = x === b;
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+      x.tabIndex = on ? 0 : -1;
+      document.getElementById(x.dataset.p).hidden = !on;
+    });
+    if (focus) b.focus();
+  }
+  tabs.forEach(function (b, i) {
+    b.addEventListener('click', function () { select(b); });
+    b.addEventListener('keydown', function (e) {
+      var j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+      if (j === null) return;
+      e.preventDefault();
+      select(tabs[(j + tabs.length) % tabs.length], true);
     });
   });
+
   document.getElementById('copy').addEventListener('click', function () {
     var btn = this;
     var text = document.getElementById('cmd').textContent;
@@ -599,6 +720,14 @@
       var s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand('copy'); } catch (e) {} s.removeAllRanges(); done();
     }
   });
+
+  // Show the real latest version; the pill keeps "остання версія" if GitHub does not answer.
+  if (location.protocol.indexOf('http') === 0) {
+    fetch('https://api.github.com/repos/slavashootit/kadr/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.tag_name) document.getElementById('ver').textContent = j.tag_name; })
+      .catch(function () {});
+  }
 </script>
 </body>
 </html>
