@@ -3,7 +3,7 @@ import AVFoundation
 import ScreenCaptureKit
 import SwiftUI
 
-/// Screen recording via ScreenCaptureKit's SCRecordingOutput (macOS 15+).
+/// Screen recording via ScreenCaptureKit samples written by `PartWriter` (crash-safe fragmented movies).
 /// Pause and the mic toggle split the take into parts (one stream each); stop glues them into one MP4.
 @MainActor
 final class Recorder: ObservableObject {
@@ -19,12 +19,18 @@ final class Recorder: ObservableObject {
     @Published private(set) var micSilent = false   // mic is on, but no samples arrive
     private(set) var asGIF = false
 
+    /// One piece of the take; `system`/`mic` say which audio tracks it has, in that order (nil = count the tracks).
+    struct Part {
+        let url: URL
+        var system: Bool?
+        var mic: Bool?
+    }
+
     private var stream: SCStream?
-    private var output: SCRecordingOutput?
-    private var proxy: RecorderProxy?
+    private var sink: PartWriter?
     private var area: (rect: CGRect, screen: NSScreen)?
     private var fileURL: URL?
-    private var parts: [URL] = []
+    private var parts: [Part] = []
     private var recordedBefore: TimeInterval = 0    // duration of the finished parts
     private var partStart: Date?
     private var switching = false
@@ -161,39 +167,32 @@ final class Recorder: ObservableObject {
         }
 
         let base = fileURL.deletingPathExtension().lastPathComponent
-        let url = fileURL.deletingLastPathComponent().appendingPathComponent("\(base) part\(parts.count + 1).mp4")
+        let url = fileURL.deletingLastPathComponent().appendingPathComponent("\(base) part\(parts.count + 1).mov")
         try? FileManager.default.removeItem(at: url)
-        let recCfg = SCRecordingOutputConfiguration()
-        recCfg.outputURL = url
-        recCfg.outputFileType = .mp4
-        recCfg.videoCodecType = Prefs.recordHEVC ? .hevc : .h264
-
-        let proxy = RecorderProxy()
-        let stream = SCStream(filter: filter, configuration: cfg, delegate: proxy)
-        let output = SCRecordingOutput(configuration: recCfg, delegate: proxy)
-        try stream.addRecordingOutput(output)
-        // A screen output keeps frames flowing to the recording output.
-        try stream.addStreamOutput(proxy, type: .screen, sampleHandlerQueue: proxy.queue)
-        if cfg.capturesAudio { try stream.addStreamOutput(proxy, type: .audio, sampleHandlerQueue: proxy.queue) }
-        if cfg.captureMicrophone { try stream.addStreamOutput(proxy, type: .microphone, sampleHandlerQueue: proxy.queue) }
+        let fps = gif ? min(Prefs.recordFPS, 30) : Prefs.recordFPS
+        let writer = try PartWriter(url: url, width: cfg.width, height: cfg.height, fps: fps, hevc: Prefs.recordHEVC,
+                                    systemAudio: cfg.capturesAudio, mic: cfg.captureMicrophone)
+        let stream = SCStream(filter: filter, configuration: cfg, delegate: writer)
+        try stream.addStreamOutput(writer, type: .screen, sampleHandlerQueue: writer.queue)
+        if cfg.capturesAudio { try stream.addStreamOutput(writer, type: .audio, sampleHandlerQueue: writer.queue) }
+        if cfg.captureMicrophone { try stream.addStreamOutput(writer, type: .microphone, sampleHandlerQueue: writer.queue) }
         // The meter reads the very samples that go into the file, so a moving wave means sound is recorded.
-        proxy.onMicLevel = { [weak self] level in
+        writer.onMicLevel = { [weak self] level in
             Task { @MainActor in self?.micSample(level) }
         }
-        proxy.onStop = { [weak self, weak proxy] error in
+        writer.onStop = { [weak self, weak writer] error in
             Task { @MainActor in
                 // Only a failure of the live part ends the take; parts stopped on purpose are ignored.
-                guard let self, self.isRecording, let proxy, self.proxy === proxy else { return }
-                if let error { HUD.error("Запис зупинено: \(error.localizedDescription)") }
+                guard let self, self.isRecording, let writer, self.sink === writer else { return }
+                if let error { HUD.error("Запис зупинено", detail: error.localizedDescription) }
                 await self.stop()
             }
         }
 
         try await stream.startCapture()
         self.stream = stream
-        self.output = output
-        self.proxy = proxy
-        parts.append(url)
+        self.sink = writer
+        parts.append(Part(url: url, system: cfg.capturesAudio, mic: cfg.captureMicrophone))
         partStart = Date()
         lastMicSample = nil
     }
@@ -201,16 +200,13 @@ final class Recorder: ObservableObject {
     /// Stops the live stream and waits until its part is written.
     private func stopPart() async {
         guard let stream else { return }
-        let output = self.output
-        let proxy = self.proxy
+        let writer = sink
         self.stream = nil
-        self.output = nil
-        self.proxy = nil
+        self.sink = nil
         if let d = partStart { recordedBefore += Date().timeIntervalSince(d) }
         partStart = nil
         try? await stream.stopCapture()
-        await proxy?.waitForFinish(timeout: 5)
-        withExtendedLifetime(output) {}
+        await writer?.finish()
     }
 
     func togglePause() async {
@@ -301,14 +297,14 @@ final class Recorder: ObservableObject {
         onStateChange?()
 
         await stopPart()
-        let recorded = parts.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let recorded = parts.filter { FileManager.default.fileExists(atPath: $0.url.path) }
         parts = []
         area = nil
 
         guard let url = fileURL else { return }
         fileURL = nil
         if cancelled {
-            recorded.forEach { try? FileManager.default.removeItem(at: $0) }
+            recorded.forEach { try? FileManager.default.removeItem(at: $0.url) }
             HUD.show("Запис скасовано", symbol: "xmark.circle")
             return
         }
@@ -317,8 +313,8 @@ final class Recorder: ObservableObject {
         do {
             try await Self.join(recorded, into: url)
         } catch {
-            HUD.error("Не вдалося склеїти частини запису — вони лишились у теці")
-            NSWorkspace.shared.activateFileViewerSelecting(recorded)
+            HUD.error("Не вдалося склеїти частини запису — вони лишились у теці", detail: error.localizedDescription)
+            NSWorkspace.shared.activateFileViewerSelecting(recorded.map(\.url))
             return
         }
 
@@ -342,57 +338,72 @@ final class Recorder: ObservableObject {
         }
     }
 
-    /// Glues the parts into one MP4 without re-encoding, then deletes them.
-    private static func join(_ parts: [URL], into dest: URL) async throws {
+    /// Glues the parts into one MP4 without re-encoding, then deletes them. System sound and microphone keep
+    /// their own tracks; a part recorded without one of them gets real silence there (an empty stretch would be
+    /// an edit-list gap that many editors pull the following sound into).
+    static func join(_ parts: [Part], into dest: URL) async throws {
         let fm = FileManager.default
         try? fm.removeItem(at: dest)
-        if parts.count == 1 { try fm.moveItem(at: parts[0], to: dest); return }
-
         let comp = AVMutableComposition()
-        guard let cv = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              let ca = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+        guard let cv = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw KadrError.writeFailed
         }
         // Tracks only weakly reference their asset, so the assets are kept alive until the export ends.
         var assets: [AVURLAsset] = []
         defer { withExtendedLifetime(assets) {} }
-        var clips: [(video: AVAssetTrack, range: CMTimeRange, audio: AVAssetTrack?)] = []
-        var audioFormat: CMFormatDescription?
+        struct Clip { let video: AVAssetTrack; let range: CMTimeRange; var audio: [AVAssetTrack?] }
+        var clips: [Clip] = []
+        var formats: [CMFormatDescription?] = [nil, nil]   // [system, microphone]
         for part in parts {
-            let asset = AVURLAsset(url: part)
+            let asset = AVURLAsset(url: part.url)
             assets.append(asset)
             guard let v = try await asset.loadTracks(withMediaType: .video).first else { continue }
             let vr = try await v.load(.timeRange)
             guard vr.duration > .zero else { continue }
-            let a = try await asset.loadTracks(withMediaType: .audio).first
-            if audioFormat == nil, let a { audioFormat = try await a.load(.formatDescriptions).first }
-            clips.append((v, vr, a))
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            let hasSystem = part.system ?? (tracks.count >= 1)
+            let hasMic = part.mic ?? (tracks.count >= 2)
+            var it = tracks.makeIterator()
+            let roles: [AVAssetTrack?] = [hasSystem ? it.next() : nil, hasMic ? it.next() : nil]
+            for (i, t) in roles.enumerated() where formats[i] == nil {
+                if let t { formats[i] = try await t.load(.formatDescriptions).first }
+            }
+            clips.append(Clip(video: v, range: vr, audio: roles))
         }
         guard let first = clips.first else { throw KadrError.writeFailed }
         cv.preferredTransform = try await first.video.load(.preferredTransform)
 
+        let audioTracks: [AVMutableCompositionTrack?] = formats.map { f in
+            f == nil ? nil : comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+        }
         var fillers: [URL] = []
         defer { fillers.forEach { try? fm.removeItem(at: $0) } }
         var cursor = CMTime.zero
         for clip in clips {
             try cv.insertTimeRange(clip.range, of: clip.video, at: cursor)
-            var audio = clip.audio
-            if audio == nil, let audioFormat {
-                // A part recorded with the mic and system sound off has no audio track. An empty stretch would
-                // only be an edit-list gap that many editors pull the following sound into, so write real silence.
-                let url = try await silence(duration: clip.range.duration, like: audioFormat)
-                fillers.append(url)
-                let asset = AVURLAsset(url: url)
-                assets.append(asset)
-                audio = try await asset.loadTracks(withMediaType: .audio).first
+            for role in 0..<2 {
+                guard let target = audioTracks[role], let format = formats[role] else { continue }
+                var source = clip.audio[role]
+                var sourceRange: CMTimeRange
+                if let s = source {
+                    // Keep sound and picture in step: audio placed at its own offset from the first frame.
+                    let ar = try await s.load(.timeRange)
+                    sourceRange = ar.intersection(clip.range)
+                } else {
+                    let url = try await silence(duration: clip.range.duration, like: format)
+                    fillers.append(url)
+                    let asset = AVURLAsset(url: url)
+                    assets.append(asset)
+                    source = try await asset.loadTracks(withMediaType: .audio).first
+                    sourceRange = CMTimeRange(start: .zero, duration: clip.range.duration)
+                    if let s = source { sourceRange = (try await s.load(.timeRange)).intersection(sourceRange) }
+                }
+                guard let s = source, sourceRange.duration > .zero else { continue }
+                let offset = clip.audio[role] == nil ? .zero : CMTimeSubtract(sourceRange.start, clip.range.start)
+                try target.insertTimeRange(sourceRange, of: s, at: CMTimeAdd(cursor, CMTimeMaximum(offset, .zero)))
             }
-            if let audio {
-                let ar = try await audio.load(.timeRange)
-                try ca.insertTimeRange(CMTimeRange(start: ar.start, duration: CMTimeMinimum(ar.duration, clip.range.duration)), of: audio, at: cursor)
-            }
-            cursor = cursor + clip.range.duration
+            cursor = CMTimeAdd(cursor, clip.range.duration)
         }
-        if audioFormat == nil { comp.removeTrack(ca) }
 
         guard let session = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough) else { throw KadrError.writeFailed }
         do {
@@ -401,7 +412,43 @@ final class Recorder: ObservableObject {
             try? fm.removeItem(at: dest)
             throw error
         }
-        parts.forEach { try? fm.removeItem(at: $0) }
+        parts.forEach { try? fm.removeItem(at: $0.url) }
+    }
+
+    /// Parts left by a take that never reached "Стоп" (Kadr quit, crashed or the Mac lost power).
+    /// They are fragmented movies, readable up to the last 2 seconds: offer to glue them.
+    static func recoverInterrupted() {
+        let fm = FileManager.default
+        var groups: [URL: [(n: Int, url: URL)]] = [:]
+        for dir in [Storage.folder(), Storage.tempDir] {
+            for u in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where u.pathExtension.lowercased() == "mov" {
+                let name = u.deletingPathExtension().lastPathComponent
+                guard let r = name.range(of: #" part(\d+)$"#, options: .regularExpression),
+                      let n = Int(name[r].dropFirst(5)) else { continue }
+                groups[dir.appendingPathComponent(String(name[..<r.lowerBound])), default: []].append((n, u))
+            }
+        }
+        guard !groups.isEmpty else { return }
+        HUD.show(groups.count == 1 ? "Знайдено перерваний запис" : "Знайдено перервані записи: \(groups.count)",
+                 symbol: "exclamationmark.arrow.circlepath",
+                 detail: "Kadr закрився посеред запису. Збережене до збою можна склеїти у відео.",
+                 seconds: 20,
+                 action: ("Зберегти", {
+                     Task { @MainActor in
+                         var saved: [URL] = []
+                         for (base, list) in groups {
+                             let parts = list.sorted { $0.n < $1.n }.map { Part(url: $0.url, system: nil, mic: nil) }
+                             var dest = Storage.folder().appendingPathComponent(base.lastPathComponent + ".mp4")
+                             var n = 2
+                             while FileManager.default.fileExists(atPath: dest.path) {
+                                 dest = Storage.folder().appendingPathComponent("\(base.lastPathComponent) (\(n)).mp4"); n += 1
+                             }
+                             do { try await join(parts, into: dest); History.add(dest); saved.append(dest) }
+                             catch { HUD.error("Не вдалося відновити запис", detail: error.localizedDescription) }
+                         }
+                         if !saved.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(saved) }
+                     }
+                 }))
     }
 
     /// A temporary AAC file of digital silence in the same sample rate and channel count as `format`.
@@ -562,57 +609,6 @@ final class Recorder: ObservableObject {
         clickMonitor = nil
         keyMonitor = nil
         KeystrokeHUD.hide()
-    }
-}
-
-/// Non-isolated delegate/output sink for ScreenCaptureKit callbacks.
-final class RecorderProxy: NSObject, SCStreamDelegate, SCStreamOutput, SCRecordingOutputDelegate, @unchecked Sendable {
-    let queue = DispatchQueue(label: "kadr.recorder.samples")
-    var onStop: ((Error?) -> Void)?
-    var onMicLevel: ((Float) -> Void)?
-    private let lock = NSLock()
-    private var finished = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .microphone else { return }
-        onMicLevel?(AudioLevel.level(of: sampleBuffer))
-    }
-
-    func stream(_ stream: SCStream, didStopWithError error: Error) { onStop?(error) }
-
-    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) { markFinished() }
-
-    func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
-        markFinished()
-        onStop?(error)
-    }
-
-    private func markFinished() {
-        lock.lock()
-        finished = true
-        let w = waiters
-        waiters.removeAll()
-        lock.unlock()
-        w.forEach { $0.resume() }
-    }
-
-    func waitForFinish(timeout: Double) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-                    self.lock.lock()
-                    if self.finished { self.lock.unlock(); c.resume(); return }
-                    self.waiters.append(c)
-                    self.lock.unlock()
-                }
-            }
-            group.addTask { try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000)) }
-            _ = await group.next()
-            group.cancelAll()
-            // Release a still-pending waiter so the group can finish.
-            self.markFinished()
-        }
     }
 }
 

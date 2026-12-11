@@ -99,7 +99,7 @@ enum Archiver {
         guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey, .isRegularFileKey]) else { return }
         var moved = 0
         // Only files Kadr itself named: nothing else in the folder is touched.
-        for f in files where f.lastPathComponent.hasPrefix("Kadr ") {
+        for f in files where f.lastPathComponent.hasPrefix("Kadr ") && !History.isRecordingPart(f) {
             guard let v = try? f.resourceValues(forKeys: [.creationDateKey, .isRegularFileKey]),
                   v.isRegularFile == true, let created = v.creationDate, created < cutoff else { continue }
             let dir = folder.appendingPathComponent("Архів", isDirectory: true)

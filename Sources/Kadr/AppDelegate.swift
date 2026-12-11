@@ -30,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         Recorder.shared.onStateChange = { [weak self] in self?.updateStatusItem() }
         Archiver.start()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            Recorder.recoverInterrupted()
+        }
 
         updater.onInstallFailed = { release, reason in
             HUD.show("Kadr \(release.version) не встановився", symbol: "exclamationmark.triangle.fill", detail: reason, seconds: 8)
