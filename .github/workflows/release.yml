@@ -1,11 +1,12 @@
 name: Release
 
-# Publishes a release for the version in the VERSION file.
-# Trigger: push a tag vX.Y.Z, or run this workflow manually (it creates the tag itself).
+# Publishes a release for the version in the VERSION file. Run it manually (Actions -> Release -> Run workflow);
+# it creates the tag itself. It needs the secrets KADR_SIGN_P12 and KADR_SIGN_PASSWORD: without them the build
+# stops at the signature check. There are no secrets at the moment, so releases are built on the Mac with
+# "Kadr Dev" and published with `gh release create` (see README, "Версії"). That is why a pushed tag does not
+# start this workflow: it would only fail.
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

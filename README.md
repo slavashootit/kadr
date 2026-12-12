@@ -79,4 +79,4 @@ KADR_SIGN_ID="Kadr Dev" ./build.sh install
 
 ## Версії
 
-Поточна версія лежить у файлі `VERSION`. Випуск нової: змінити `VERSION`, зробити тег `vX.Y.Z` (`git tag v1.0.1 && git push --tags`), і GitHub сам збере та опублікує `Kadr.dmg` і `Kadr.zip`. Сторінка (`docs/`) викладається через GitHub Pages автоматично.
+Поточна версія лежить у файлі `VERSION`. Реліз збирається на Маку з сертифікатом «Kadr Dev», бо оновлювач у програмі встановлює лише підписані ним збірки. Випуск нової версії: змінити `VERSION` і закомітити, зібрати `./build.sh dmg` (перевірка підпису для оновлювача входить у збірку), потім `gh release create vX.Y.Z build/Kadr.dmg build/Kadr.zip --title "Kadr X.Y.Z" --notes-file <файл з нотатками>`. GitHub може збирати реліз і сам (Actions → Release → Run workflow), але лише коли в секретах репозиторію є `KADR_SIGN_P12` і `KADR_SIGN_PASSWORD`; зараз їх нема. Сторінка (`docs/`) викладається через GitHub Pages автоматично.
