@@ -23,6 +23,18 @@ check(EditedName.url(for: u("Kadr 1.png"), exists: { taken.contains($0.lastPathC
       "a new edit of the original never overwrites an older edit")
 check(!EditedName.isEdited(u("Kadr (ред.) notes.png")), "marker only counts at the end of the name")
 
+// FrameFit
+let screen = CGSize(width: 2000, height: 1125)
+let wide = FrameFit.place(ratio: 16.0 / 9, in: screen)
+check(abs(wide.midX - 1000) <= 1 && abs(wide.width / wide.height - 16.0 / 9) < 0.01, "16:9 frame is centred with the right proportion (\(wide))")
+let tall = FrameFit.place(ratio: 9.0 / 16, in: screen)
+check(tall.height <= screen.height * 0.74 && abs(tall.width / tall.height - 9.0 / 16) < 0.01, "9:16 frame fits the height (\(tall))")
+let edge = FrameFit.place(ratio: 1, in: screen, center: CGPoint(x: 1990, y: 10))
+check(edge.maxX <= 2000 && edge.minY >= 0, "a new proportion near the edge stays on screen")
+check(FrameFit.moved(wide, by: CGPoint(x: -9999, y: 9999), in: screen).origin == CGPoint(x: 0, y: screen.height - wide.height), "moving stops at the edges")
+let grown = FrameFit.resized(wide, by: 9999, ratio: 16.0 / 9, in: screen)
+check(grown.maxX <= 2000.01 && grown.maxY <= 1125.01 && abs(grown.width / grown.height - 16.0 / 9) < 0.01, "resizing keeps proportion and stays on screen")
+
 // VideoSize
 let s1 = VideoSize.output(points: CGSize(width: 1000, height: 560), scale: 2, shortSide: 0)
 check(s1 == CGSize(width: 2000, height: 1120), "native size keeps the pixels")

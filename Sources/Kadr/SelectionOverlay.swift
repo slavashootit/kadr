@@ -1,4 +1,5 @@
 import AppKit
+import KadrLogic
 import ScreenCaptureKit
 
 enum SelectionResult {
@@ -52,7 +53,7 @@ final class SelectionController {
             }
             NSApp.activate(ignoringOtherApps: true)
             barScreen = NSScreen.withMouse
-            aspect.onChange = { [weak self] in self?.overlays.forEach { $0.selectionView.aspectChanged() } }
+            aspect.onChange = { [weak self] in self?.aspectChanged() }
             if mode == .area, let s = barScreen { bar.show(on: s, state: aspect) }
             let target = overlays.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? overlays.first
             if let target {
@@ -67,6 +68,16 @@ final class SelectionController {
         mode = mode == .area ? .window : .area
         if mode == .area, let s = barScreen { bar.show(on: s, state: aspect) } else { bar.hide() }
         overlays.forEach { $0.selectionView.modeChanged() }
+    }
+
+    /// Mid-drag the frame being drawn follows the new proportion; otherwise a ready frame appears on the screen with the pointer.
+    private func aspectChanged() {
+        if let drawing = overlays.first(where: { $0.selectionView.isDragging }) {
+            drawing.selectionView.followAspect()
+            return
+        }
+        let target = overlays.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? overlays.first
+        for o in overlays { o.selectionView.placeFrame(o === target ? aspect.aspect.ratio : nil) }
     }
 
     func candidate(atGlobal p: CGPoint) -> WindowCandidate? {
@@ -134,6 +145,18 @@ final class SelectionView: NSView {
     private var grow = CGPoint.zero
     private var rawEnd = CGPoint.zero
     private var hovered: WindowCandidate?
+    /// The selection is a ready-made frame from the proportions bar: it waits for a click or ⏎ instead of a drag.
+    private var ready = false
+    private enum Drag {
+        case draw
+        case redraw(previous: CGRect)          // started outside a ready frame
+        case move(from: CGRect)
+        case resize(offset: CGPoint)           // corner minus pointer, so grabbing doesn't jump
+    }
+    private var drag: Drag = .draw
+    private var pressPoint = CGPoint.zero
+    private var dragged = false
+    private static let reach: CGFloat = 14     // how far from a corner a press still grabs it
     private lazy var nsImage = NSImage(cgImage: shot.image, size: bounds.size)
 
     init(shot: DisplayShot, controller: SelectionController) {
@@ -155,8 +178,41 @@ final class SelectionView: NSView {
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect, .cursorUpdate], owner: self, userInfo: nil))
     }
 
+    var isDragging: Bool { dragStart != nil }
+
     override func cursorUpdate(with event: NSEvent) { currentCursor.set() }
-    private var currentCursor: NSCursor { controller?.mode == .window ? .pointingHand : .crosshair }
+    private var currentCursor: NSCursor {
+        if controller?.mode == .window { return .pointingHand }
+        guard ready, let sel = selection, let c = cursor else { return .crosshair }
+        if let k = corner(at: c, of: sel) {
+            let position: NSCursor.FrameResizePosition = k.x == sel.minX
+                ? (k.y == sel.minY ? .topLeft : .bottomLeft)
+                : (k.y == sel.minY ? .topRight : .bottomRight)
+            return .frameResize(position: position, directions: .all)
+        }
+        return sel.contains(c) ? .openHand : .crosshair
+    }
+
+    private func corners(of r: CGRect) -> [CGPoint] {
+        [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+         CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY)]
+    }
+
+    private func corner(at p: CGPoint, of r: CGRect) -> CGPoint? {
+        corners(of: r).first { abs($0.x - p.x) <= Self.reach && abs($0.y - p.y) <= Self.reach }
+    }
+
+    /// Show a ready frame of this proportion (nil removes it). A moved frame keeps its place.
+    func placeFrame(_ ratio: CGFloat?) {
+        guard mode == .area, let ratio else {
+            if ready { ready = false; selection = nil; needsDisplay = true }
+            return
+        }
+        let center = ready ? selection.map { CGPoint(x: $0.midX, y: $0.midY) } : nil
+        selection = FrameFit.place(ratio: ratio, in: bounds.size, center: center)
+        ready = true
+        needsDisplay = true
+    }
 
     private var mode: SelectionController.Mode { controller?.mode ?? .area }
 
@@ -174,6 +230,7 @@ final class SelectionView: NSView {
     func modeChanged() {
         selection = nil
         dragStart = nil
+        ready = false
         if let c = cursor { hovered = controller?.candidate(atGlobal: global(c)) }
         currentCursor.set()
         needsDisplay = true
@@ -199,17 +256,53 @@ final class SelectionView: NSView {
     override func mouseDown(with event: NSEvent) {
         let p = local(event)
         dragStart = p
+        pressPoint = p
+        dragged = false
         cursor = p
         nudge = .zero
         grow = .zero
         rawEnd = p
-        if mode == .area { selection = CGRect(origin: p, size: .zero) }
+        drag = .draw
+        if mode == .area {
+            if ready, let sel = selection {
+                if let k = corner(at: p, of: sel) {
+                    // Resize: the opposite corner becomes the drag start.
+                    dragStart = CGPoint(x: k.x == sel.minX ? sel.maxX : sel.minX, y: k.y == sel.minY ? sel.maxY : sel.minY)
+                    rawEnd = k
+                    drag = .resize(offset: CGPoint(x: k.x - p.x, y: k.y - p.y))
+                } else if sel.contains(p) {
+                    drag = .move(from: sel)
+                    NSCursor.closedHand.set()
+                } else {
+                    drag = .redraw(previous: sel)
+                }
+            } else {
+                selection = CGRect(origin: p, size: .zero)
+            }
+        }
         needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard mode == .area, dragStart != nil else { return }
-        rawEnd = local(event)
+        let p = local(event)
+        // A shaky click must stay a click.
+        if !dragged, hypot(p.x - pressPoint.x, p.y - pressPoint.y) < 3 { return }
+        dragged = true
+        switch drag {
+        case .move(let from):
+            selection = FrameFit.moved(from, by: CGPoint(x: p.x - pressPoint.x, y: p.y - pressPoint.y), in: bounds.size)
+            cursor = p
+            needsDisplay = true
+            return
+        case .resize(let offset):
+            rawEnd = CGPoint(x: p.x + offset.x, y: p.y + offset.y)
+        case .redraw:
+            ready = false
+            rawEnd = p
+        case .draw:
+            rawEnd = p
+        }
         recomputeSelection(shift: event.modifierFlags.contains(.shift))
     }
 
@@ -241,14 +334,14 @@ final class SelectionView: NSView {
         needsDisplay = true
     }
 
-    /// The proportion was changed from the bar or with R while dragging.
-    func aspectChanged() {
-        if dragStart != nil { recomputeSelection() }
-        needsDisplay = true
+    /// The proportion was changed with R while dragging.
+    func followAspect() {
+        if case .move = drag { return }
+        recomputeSelection()
     }
 
     private func nudgeKey(_ event: NSEvent) -> Bool {
-        guard mode == .area, dragStart != nil else { return false }
+        guard mode == .area, dragStart != nil || ready else { return false }
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         var d = CGPoint.zero
         switch Int(event.keyCode) {
@@ -258,7 +351,20 @@ final class SelectionView: NSView {
         case 126: d.y = -step
         default: return false
         }
-        if event.modifierFlags.contains(.option) { grow.x += d.x; grow.y += d.y } else { nudge.x += d.x; nudge.y += d.y }
+        let resizing = event.modifierFlags.contains(.option)
+        if dragStart == nil {
+            // A ready frame with no button held: move it, or resize it with ⌥.
+            guard let sel = selection else { return true }
+            if resizing, let r = controller?.aspect.aspect.ratio {
+                selection = FrameFit.resized(sel, by: d.x != 0 ? d.x : d.y * r, ratio: r, in: bounds.size)
+            } else {
+                selection = FrameFit.moved(sel, by: d, in: bounds.size)
+            }
+            needsDisplay = true
+            return true
+        }
+        if case .move = drag { return true }
+        if resizing { grow.x += d.x; grow.y += d.y } else { nudge.x += d.x; nudge.y += d.y }
         recomputeSelection()
         return true
     }
@@ -269,6 +375,26 @@ final class SelectionView: NSView {
         if mode == .window {
             if let h = controller?.candidate(atGlobal: global(p)) { controller?.finish(.window(h, screen: shot.screen)) }
             return
+        }
+        switch drag {
+        case .move where !dragged:                  // click inside the ready frame: take it
+            break
+        case .move, .resize:                        // moved or resized: keep waiting
+            selection = selection?.integral
+            cursor = p
+            currentCursor.set()
+            needsDisplay = true
+            return
+        case .redraw(let previous):
+            // A plain click or a tiny drag outside keeps the ready frame.
+            if !dragged || (selection?.width ?? 0) < 4 || (selection?.height ?? 0) < 4 {
+                selection = previous
+                ready = true
+                needsDisplay = true
+                return
+            }
+        case .draw:
+            break
         }
         if let sel = selection, sel.width >= 4, sel.height >= 4 {
             controller?.finish(.area(screen: shot.screen, rect: sel.integral, shot: shot))
@@ -288,8 +414,9 @@ final class SelectionView: NSView {
         case 15 where mode == .area: controller?.aspect.cycle() // R: next proportion
         case 53: controller?.finish(nil)                        // Esc
         case 49: controller?.toggleMode()                       // Space
-        case 36, 76:                                            // Return: whole screen
-            controller?.finish(.area(screen: shot.screen, rect: bounds, shot: shot))
+        case 36, 76:                                            // Return: the ready frame, else the whole screen
+            let rect = ready ? selection?.integral : nil
+            controller?.finish(.area(screen: shot.screen, rect: rect ?? bounds, shot: shot))
         default: super.keyDown(with: event)
         }
     }
@@ -332,6 +459,14 @@ final class SelectionView: NSView {
             let px = CGSize(width: sel.width * shot.scale, height: sel.height * shot.scale)
             let labelY = sel.maxY + 16 < bounds.height ? sel.maxY + 16 : sel.maxY - 16
             drawPill("\(Int(sel.width)) × \(Int(sel.height))  ·  \(Int(px.width))×\(Int(px.height)) px", at: CGPoint(x: sel.midX, y: labelY), centered: true)
+            if ready {
+                for k in corners(of: sel) {
+                    let box = NSBezierPath(roundedRect: CGRect(x: k.x - 5, y: k.y - 5, width: 10, height: 10), xRadius: 2.5, yRadius: 2.5)
+                    NSColor.white.setFill(); box.fill()
+                    NSColor.black.withAlphaComponent(0.5).setStroke(); box.lineWidth = 1; box.stroke()
+                }
+                drawHint((controller?.hint.map { $0 + " · " } ?? "") + "Клік або ⏎ — вибрати рамку · тягни — перемістити · кути — розмір · Esc")
+            }
         } else {
             dim.setFill(); bounds.fill(using: .sourceOver)
             if let c = cursor {
@@ -345,7 +480,7 @@ final class SelectionView: NSView {
             }
             drawHint((controller?.hint.map { $0 + " · " } ?? "") + "Тягни — область · Клік — вікно · Пробіл — режим вікна · ⏎ — весь екран · Esc")
         }
-        if let c = cursor, Prefs.showMagnifier { drawLoupe(at: c) }
+        if let c = cursor, Prefs.showMagnifier, !ready || dragStart != nil { drawLoupe(at: c) }
     }
 
     private func drawLoupe(at c: CGPoint) {
