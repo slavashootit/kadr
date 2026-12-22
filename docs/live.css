@@ -1,0 +1,37 @@
+/* Kadr living on its own page: the strip, the frozen selection, the quick card and pins. */
+body { padding-bottom: 84px; }
+.kl-strip { position: fixed; z-index: 60; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 6px; border-radius: 15px; background: #1b1d21; border: 1px solid #33373e; box-shadow: 0 14px 40px rgba(0, 0, 0, .45); color: #eceef0; }
+.kl-strip button, .kl-card button { font: 600 14px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #eceef0; background: #26292f; border: 1px solid #33373e; border-radius: 10px; min-height: 42px; padding: 0 15px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; cursor: pointer; white-space: nowrap; }
+.kl-strip button:hover, .kl-card button:hover { background: #31353c; }
+.kl-strip button.go, .kl-card button.go { background: #4db8ff; border-color: transparent; color: #04233a; }
+.kl-strip button.go:hover, .kl-card button.go:hover { background: #7acaff; }
+.kl-strip svg, .kl-card svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.kl-over { position: fixed; inset: 0; z-index: 70; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; background: rgba(0, 0, 0, .34); outline: 0; overflow: hidden; }
+.kl-over.drag { background: none; }
+.kl-over.ruler { background: rgba(0, 0, 0, .12); }
+.kl-x, .kl-y { position: absolute; background: rgba(77, 184, 255, .85); pointer-events: none; }
+.kl-x { left: 0; right: 0; height: 1px; top: 0; } .kl-y { top: 0; bottom: 0; width: 1px; left: 0; }
+.kl-over.drag .kl-x, .kl-over.drag .kl-y { display: none; }
+.kl-tag { position: absolute; left: 0; top: 0; pointer-events: none; background: rgba(10, 13, 17, .92); color: #fff; font: 600 13px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 7px 10px; border-radius: 99px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kl-sel { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .5); pointer-events: none; }
+.kl-sel i { position: absolute; width: 9px; height: 9px; margin: -5px; background: #fff; border-radius: 2px; }
+.kl-tip { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: #1b1d21; color: #eceef0; border: 1px solid #33373e; border-radius: 12px; padding: 11px 16px; font: 500 15px/1.35 -apple-system, system-ui, sans-serif; text-align: center; pointer-events: none; }
+.kl-over.drag .kl-tip { display: none; }
+.kl-over svg.line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.kl-flash { position: fixed; z-index: 75; background: #fff; pointer-events: none; animation: kl-flash .4s ease-out forwards; }
+@keyframes kl-flash { from { opacity: .85; } to { opacity: 0; } }
+.kl-stack { position: fixed; z-index: 62; left: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 10px; }
+.kl-card { width: 268px; padding: 9px; border-radius: 16px; background: #1b1d21; border: 1px solid #33373e; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); color: #eceef0; animation: kl-in .32s cubic-bezier(.2, .9, .25, 1.1); }
+@keyframes kl-in { from { transform: translateX(-60px); opacity: 0; } }
+.kl-card figure { margin: 0 0 8px; height: 138px; border-radius: 9px; overflow: hidden; background: #0c0d0f; display: grid; place-items: center; }
+.kl-card figure img { max-width: 100%; max-height: 138px; display: block; }
+.kl-card div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.kl-card button { padding: 0 8px; font-size: 13.5px; min-height: 40px; }
+.kl-card svg { width: 16px; height: 16px; }
+.kl-pin { position: fixed; z-index: 58; left: 0; top: 0; border-radius: 8px; box-shadow: 0 0 0 2px #4db8ff, 0 20px 50px rgba(0, 0, 0, .5); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.kl-pin:active { cursor: grabbing; }
+.kl-pin img { display: block; width: 100%; height: 100%; border-radius: 8px; pointer-events: none; }
+.kl-pin button { position: absolute; right: -13px; top: -13px; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #4db8ff; background: #1b1d21; color: #fff; font: 600 15px/1 system-ui; cursor: pointer; padding: 0; }
+@media (max-width: 640px) { .kl-strip { bottom: 12px; } .kl-strip button { padding: 0 13px; } .kl-stack { left: 12px; right: 12px; bottom: 80px; } .kl-card { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .kl-card, .kl-flash { animation-duration: .01s; } }
+@media print { .kl-strip, .kl-stack, .kl-pin { display: none; } }
