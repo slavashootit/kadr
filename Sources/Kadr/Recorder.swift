@@ -41,7 +41,7 @@ final class Recorder: ObservableObject {
     private var chrome: [NSWindow] = []
     private var controlPanel: NSPanel?
     private var clickMonitor: Any?
-    private var keyMonitor: Any?
+    private var keyListener: KeyListener?
     private var cancelled = false
     private var hidDesktop = false
     /// The countdown before the first frame: stop, cancel, the hotkey and Esc all abort it.
@@ -608,11 +608,8 @@ final class Recorder: ObservableObject {
             }
         }
         if Prefs.recordKeys {
-            if !AXIsProcessTrusted() {
-                let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-                AXIsProcessTrustedWithOptions(opts)
-            }
-            keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { e in
+            if !KeyListener.isAllowed { CGRequestListenEventAccess() }
+            keyListener = KeyListener { e in
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let combo = KeyCombo(keyCode: UInt32(e.keyCode), modifiers: KeyCombo.carbon(mods), key: KeyCombo.keyName(for: e)).display
                 Task { @MainActor in KeystrokeHUD.show(combo, on: screen) }
@@ -622,9 +619,9 @@ final class Recorder: ObservableObject {
 
     private func stopInputOverlays() {
         if let m = clickMonitor { NSEvent.removeMonitor(m) }
-        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        keyListener?.stop()
         clickMonitor = nil
-        keyMonitor = nil
+        keyListener = nil
         KeystrokeHUD.hide()
     }
 }

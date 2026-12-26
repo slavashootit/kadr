@@ -84,12 +84,12 @@ private struct GeneralTab: View {
                     }
                 }
                 HStack {
-                    Image(systemName: AXIsProcessTrusted() ? "checkmark.circle.fill" : "minus.circle")
-                        .foregroundStyle(AXIsProcessTrusted() ? .green : .secondary)
-                    Text("Універсальний доступ (лише для показу клавіш у записі)")
+                    Image(systemName: KeyListener.isAllowed ? "checkmark.circle.fill" : "minus.circle")
+                        .foregroundStyle(KeyListener.isAllowed ? .green : .secondary)
+                    Text("Контроль вводу (лише для показу клавіш у записі)")
                     Spacer()
                     Button("Відкрити") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                        KeyListener.openSettings()
                     }
                 }
             }
