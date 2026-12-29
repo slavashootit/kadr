@@ -8,7 +8,7 @@ final class KeyListener {
     static var isAllowed: Bool { CGPreflightListenEventAccess() || AXIsProcessTrusted() }
 
     static func openSettings() {
-        CGRequestListenEventAccess()    // puts Kadr into the list
+        CGRequestListenEventAccess()    // puts Kadr into the list (not on macOS 27.3: people add it with “+”)
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
     }
 

@@ -92,6 +92,11 @@ private struct GeneralTab: View {
                         KeyListener.openSettings()
                     }
                 }
+                if !KeyListener.isAllowed {
+                    // Since macOS 27.3 asking for the permission does not put Kadr into the list.
+                    Text("Якщо Kadr немає в списку, натисни там «+» і вибери Kadr у «Програмах».")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
